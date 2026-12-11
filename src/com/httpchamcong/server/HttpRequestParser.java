@@ -220,17 +220,17 @@ public class HttpRequestParser {
             throw new HttpParseException(400, "Thieu Host header (bat buoc voi HTTP/1.1)");
         }
 
+        // RFC 7230 §3.3.3: không nhận cả TE và CL để tránh request smuggling.
+        // Kiểm tra trước khi trả 501 để mọi request có cả hai header đều bị chặn 400.
+        if (transferEncoding != null && contentLengthValue != null) {
+            throw new HttpParseException(400,
+                "Khong duoc gui dong thoi Transfer-Encoding va Content-Length");
+        }
+
         // Chưa hỗ trợ chunked request body.
-        if (transferEncoding != null) {
-            if (!transferEncoding.equalsIgnoreCase("identity")) {
-                throw new HttpParseException(501,
-                    "Transfer-Encoding chua duoc ho tro (chi ho tro Content-Length)");
-            }
-            // RFC 7230 §3.3.3: không nhận cả TE và CL để tránh request smuggling.
-            if (contentLengthValue != null) {
-                throw new HttpParseException(400,
-                    "Khong duoc gui dong thoi Transfer-Encoding va Content-Length");
-            }
+        if (transferEncoding != null && !transferEncoding.equalsIgnoreCase("identity")) {
+            throw new HttpParseException(501,
+                "Transfer-Encoding chua duoc ho tro (chi ho tro Content-Length)");
         }
 
         // ============================================================
