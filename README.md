@@ -1,4 +1,4 @@
-﻿<div align="center">
+<div align="center">
 
 <img src="web/favicon.svg" alt="Chamnee Attendance" width="78" />
 
