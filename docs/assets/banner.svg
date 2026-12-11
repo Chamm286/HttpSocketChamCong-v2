@@ -1,0 +1,122 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 360" width="1280" height="360" role="img" aria-labelledby="title desc">
+  <title id="title">Hệ thống Chấm công Trực tuyến — HTTP/1.1 trên Socket TCP/IP</title>
+  <desc id="desc">Đồ án môn Lập trình mạng: Java Socket server, HTTP/1.1, MySQL, FaceID và GPS.</desc>
+
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#03151f"/>
+      <stop offset="0.52" stop-color="#062b38"/>
+      <stop offset="1" stop-color="#0a4b55"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#34d399"/>
+      <stop offset="0.55" stop-color="#2dd4bf"/>
+      <stop offset="1" stop-color="#f59e0b"/>
+    </linearGradient>
+    <linearGradient id="ring" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#5eead4" stop-opacity="0.95"/>
+      <stop offset="0.55" stop-color="#2dd4bf" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#fbbf24" stop-opacity="0.85"/>
+    </linearGradient>
+    <radialGradient id="glowA" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#2dd4bf" stop-opacity="0.42"/>
+      <stop offset="1" stop-color="#2dd4bf" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowB" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#f59e0b" stop-opacity="0.26"/>
+      <stop offset="1" stop-color="#f59e0b" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#5eead4" stroke-width="1" stroke-opacity="0.075"/>
+    </pattern>
+    <filter id="soft" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="16"/>
+    </filter>
+    <style>
+      .eyebrow { font: 700 15px 'Segoe UI', Arial, sans-serif; letter-spacing: 3.2px; fill: #a7f3d0; }
+      .title { font: 800 55px 'Segoe UI', Arial, sans-serif; letter-spacing: -1.2px; fill: #f8fafc; }
+      .title-accent { font: 800 55px 'Segoe UI', Arial, sans-serif; letter-spacing: -1.2px; fill: url(#accent); }
+      .subtitle { font: 600 21px 'Segoe UI', Arial, sans-serif; fill: #bae6fd; letter-spacing: 1.6px; }
+      .caption { font: 400 15px 'Segoe UI', Arial, sans-serif; fill: #94a3b8; }
+      .chip { font: 700 13px 'Segoe UI', Arial, sans-serif; fill: #d1fae5; letter-spacing: 1px; }
+      .node { font: 700 12px 'Segoe UI', Arial, sans-serif; fill: #ccfbf1; letter-spacing: 0.8px; }
+      .port { font: 800 36px 'Consolas', 'Courier New', monospace; fill: #f8fafc; }
+      .port-label { font: 600 11px 'Segoe UI', Arial, sans-serif; fill: #99f6e4; letter-spacing: 2px; }
+    </style>
+  </defs>
+
+  <rect width="1280" height="360" fill="url(#bg)"/>
+  <rect width="1280" height="360" fill="url(#grid)"/>
+  <circle cx="1080" cy="150" r="250" fill="url(#glowA)">
+    <animate attributeName="opacity" values="0.55;1;0.55" dur="7s" repeatCount="indefinite"/>
+  </circle>
+  <circle cx="190" cy="330" r="230" fill="url(#glowB)"/>
+
+  <!-- decorative network lines -->
+  <g stroke="#5eead4" stroke-opacity="0.22" stroke-width="1.2" fill="none">
+    <path d="M 70 300 C 260 250, 410 330, 560 278 S 790 208, 900 250"/>
+    <path d="M 520 60 C 670 110, 760 30, 920 90"/>
+  </g>
+  <g fill="#5eead4" fill-opacity="0.7">
+    <circle cx="70" cy="300" r="3"/>
+    <circle cx="560" cy="278" r="3"/>
+    <circle cx="900" cy="250" r="3"/>
+    <circle cx="520" cy="60" r="3"/>
+    <circle cx="920" cy="90" r="3"/>
+  </g>
+
+  <!-- left content -->
+  <rect x="72" y="52" width="302" height="34" rx="17" fill="#0f766e" fill-opacity="0.20" stroke="#2dd4bf" stroke-opacity="0.45"/>
+  <circle cx="92" cy="69" r="4" fill="#34d399"/>
+  <text x="108" y="74" class="eyebrow">ĐỒ ÁN MÔN LẬP TRÌNH MẠNG</text>
+
+  <text x="72" y="148" class="title">HỆ THỐNG CHẤM CÔNG</text>
+  <text x="72" y="207" class="title-accent">TRỰC TUYẾN</text>
+  <rect x="74" y="224" width="148" height="4" rx="2" fill="url(#accent)"/>
+
+  <text x="72" y="266" class="subtitle">HTTP/1.1 · Socket TCP/IP · Java · MySQL · FaceID</text>
+  <text x="72" y="298" class="caption">Tự cài đặt HTTP server từ đầu — không Tomcat · không Spring Boot · không Nginx</text>
+
+  <!-- right visual: network + clock -->
+  <g transform="translate(1040 176)">
+    <circle r="126" fill="#03151f" fill-opacity="0.30" stroke="url(#ring)" stroke-width="2"/>
+    <circle r="104" fill="none" stroke="#5eead4" stroke-opacity="0.22" stroke-width="1.2" stroke-dasharray="5 9">
+      <animateTransform attributeName="transform" type="rotate" from="0" to="360" dur="48s" repeatCount="indefinite"/>
+    </circle>
+    <circle r="82" fill="#04222d" stroke="#2dd4bf" stroke-opacity="0.42" stroke-width="1.5"/>
+
+    <!-- clock hands -->
+    <circle r="54" fill="#021a23" stroke="#5eead4" stroke-opacity="0.55" stroke-width="2"/>
+    <circle r="4" fill="#fbbf24"/>
+    <path d="M 0 0 L 0 -34" stroke="#f8fafc" stroke-width="5" stroke-linecap="round"/>
+    <path d="M 0 0 L 25 13" stroke="#fbbf24" stroke-width="5" stroke-linecap="round"/>
+    <g stroke="#5eead4" stroke-opacity="0.50" stroke-width="2">
+      <path d="M 0 -44 L 0 -49"/>
+      <path d="M 44 0 L 49 0"/>
+      <path d="M 0 44 L 0 49"/>
+      <path d="M -44 0 L -49 0"/>
+    </g>
+
+    <!-- orbiting nodes -->
+    <g>
+      <animateTransform attributeName="transform" type="rotate" from="0" to="360" dur="32s" repeatCount="indefinite"/>
+      <circle cx="0" cy="-126" r="17" fill="#072f3b" stroke="#34d399" stroke-opacity="0.85"/>
+      <text x="0" y="-121" class="node" text-anchor="middle">TCP</text>
+      <circle cx="109" cy="63" r="20" fill="#072f3b" stroke="#2dd4bf" stroke-opacity="0.85"/>
+      <text x="109" y="68" class="node" text-anchor="middle">JSON</text>
+      <circle cx="-109" cy="63" r="19" fill="#072f3b" stroke="#fbbf24" stroke-opacity="0.85"/>
+      <text x="-109" y="68" class="node" text-anchor="middle">2020</text>
+    </g>
+  </g>
+
+  <!-- HTTP chip -->
+  <g transform="translate(880 292)">
+    <rect width="168" height="36" rx="18" fill="#03151f" fill-opacity="0.62" stroke="#2dd4bf" stroke-opacity="0.55"/>
+    <circle cx="20" cy="18" r="4" fill="#34d399">
+      <animate attributeName="opacity" values="0.35;1;0.35" dur="2.4s" repeatCount="indefinite"/>
+    </circle>
+    <text x="36" y="23" class="chip">SERVER :2020 ONLINE</text>
+  </g>
+
+  <rect x="0" y="356" width="1280" height="4" fill="url(#accent)" opacity="0.85"/>
+</svg>

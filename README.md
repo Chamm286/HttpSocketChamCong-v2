@@ -1,12 +1,14 @@
 <div align="center">
 
-<img src="web/favicon.svg" alt="Chamnee Attendance" width="78" />
+<img src="docs/assets/banner.svg" alt="Hệ thống Chấm công Trực tuyến — HTTP/1.1 trên Socket TCP/IP" width="100%" />
 
-# Chamnee Attendance
+<h1>Hệ thống Chấm công Trực tuyến</h1>
 
-**Hệ thống Chấm công Trực tuyến trên HTTP/1.1 + Socket TCP/IP**
+<p><strong>Xây dựng trên nền giao thức HTTP/1.1 và Socket TCP/IP</strong></p>
 
-Đồ án môn **Lập trình mạng** · Java 17 · MySQL · Web SPA & JavaFX Desktop
+<a href="https://github.com/Chamm286/HttpSocketChamCong-v2">
+  <img src="https://readme-typing-svg.demolab.com?font=Fira+Code&weight=600&size=19&pause=1000&color=2DD4BF&center=true&vCenter=true&width=920&lines=HTTP%2F1.1+implemented+from+scratch;TCP+Socket+%2B+Multithreading;FaceID+%2B+GPS+Attendance;36%2F36+raw-socket+tests+passed" alt="HTTP/1.1 · TCP Socket · FaceID · 36/36 tests" />
+</a>
 
 <p>
   <img alt="Java 17+" src="https://img.shields.io/badge/Java-17%2B-e76f00?style=for-the-badge&logo=openjdk&logoColor=white" />
@@ -16,6 +18,7 @@
 </p>
 <p>
   <img alt="Raw socket tests" src="https://img.shields.io/badge/raw--socket%20tests-36%2F36%20passed-0b8f63?style=for-the-badge" />
+  <img alt="No web framework" src="https://img.shields.io/badge/server-No%20Framework-0f766e?style=for-the-badge" />
   <img alt="UI theme" src="https://img.shields.io/badge/UI-Ocean%20Emerald-c28a13?style=for-the-badge" />
   <img alt="License" src="https://img.shields.io/badge/License-MIT-64748b?style=for-the-badge" />
 </p>
@@ -26,11 +29,98 @@
 
 ---
 
+## 🎯 Tên đề tài
+
+> ### Xây dựng Hệ thống Chấm công Trực tuyến trên nền giao thức HTTP/1.1 và Socket TCP/IP
+>
+> **Chamnee Attendance** — an online attendance system with a from-scratch HTTP/1.1 server over TCP sockets.
+>
+> Đồ án môn **Lập trình mạng** · Java 17 · MySQL · HTML/CSS/JS · JavaFX Desktop (legacy)
+
+| | |
+|---|---|
+| 🎓 **Môn học** | Lập trình mạng |
+| 🧑‍💻 **Sinh viên thực hiện** | Nguyễn Thị Bích Trâm |
+| ⚙️ **Công nghệ chính** | Java 17, TCP Socket, HTTP/1.1, JSON, JDBC/MySQL, HTML/CSS/JS, JavaFX |
+| 🌐 **Mô hình** | Client–Server, web SPA + desktop client |
+| 🧪 **Kiểm thử** | 36/36 raw-socket tests passed |
+| 📦 **Repository** | [Chamm286/HttpSocketChamCong-v2](https://github.com/Chamm286/HttpSocketChamCong-v2) |
+
+<p align="center">
+  <a href="#quick-start"><img alt="Quick start" src="https://img.shields.io/badge/%E2%9A%A1_Ch%E1%BA%A1y_trong_5_ph%C3%BAt-0f766e?style=for-the-badge" /></a>
+  <a href="docs/HTTP_AUDIT.md"><img alt="HTTP audit" src="https://img.shields.io/badge/%F0%9F%93%8B_HTTP_AUDIT-0b6e8a?style=for-the-badge" /></a>
+  <a href="docs/http-test.ps1"><img alt="Test script" src="https://img.shields.io/badge/%F0%9F%A7%AA_Raw--socket_tests-c28a13?style=for-the-badge" /></a>
+</p>
+
+---
+
 > **TL;DR**
 >
 > - **Mục đích nghiệp vụ:** số hoá chấm công vào/ra, lịch sử, nghỉ phép, ca làm, ghi chú và quản trị nhân sự; dùng FaceID + GPS để giảm gian lận.
 > - **Trọng tâm Lập trình mạng:** tự cài đặt **HTTP/1.1** trên **Socket TCP/IP**, tự parse request, tự build response, keep-alive, routing, JSON API, static file serving và các lớp bảo vệ giao thức.
 > - **Bằng chứng:** **36/36 test raw-socket** vượt qua — xem [mục 8](#kiem-thu) và script [`docs/http-test.ps1`](docs/http-test.ps1).
+
+---
+
+<a id="quick-start"></a>
+
+## ⚡ Chạy thử trong 5 phút
+
+> **Điều kiện:** đã cài **JDK 17+** và **MySQL/MariaDB**; mở terminal tại thư mục gốc của project.
+> Đây là đường chạy **web + server headless**, **không cần JavaFX**.
+
+**Bước 1 — Lấy source**
+
+```powershell
+git clone https://github.com/Chamm286/HttpSocketChamCong-v2.git
+cd HttpSocketChamCong-v2
+```
+
+**Bước 2 — Import database** (XAMPP MySQL thường ở cổng `3307`, MySQL cài trực tiếp thường `3306`)
+
+```powershell
+mysql -h 127.0.0.1 -P 3307 -u root -p -e "SOURCE database/chamcong_db.sql"
+```
+
+> Nếu MySQL của bạn chạy cổng `3306`, thay `-P 3307` bằng `-P 3306`.
+
+**Bước 3 — Compile server headless** (bỏ qua JavaFX)
+
+```powershell
+New-Item -ItemType Directory -Force bin | Out-Null
+Get-ChildItem -Recurse -Filter *.java src |
+  Where-Object { $_.FullName -notmatch '\\client\\' -and $_.Name -ne 'ServerApp.java' } |
+  ForEach-Object FullName | Set-Content -Encoding ascii sources.txt
+javac -encoding UTF-8 -d bin -cp "lib\mysql-connector-j-26.7.0.jar" @sources.txt
+```
+
+**Bước 4 — Chạy server**
+
+```powershell
+java -cp "bin;lib/mysql-connector-j-26.7.0.jar" com.httpchamcong.server.HttpSocketServer
+```
+
+**Bước 5 — Mở trình duyệt**
+
+```text
+http://localhost:2020/
+```
+
+**Bước 6 — Đăng nhập**
+
+| Tài khoản | Mật khẩu | Vai trò |
+|---|---|---|
+| `Chamnee` | `12345678` | ADMIN |
+| `pvkhai` | `12345678` | USER |
+
+**Kết quả mong đợi**
+
+```text
+[SERVER] Started on port 2020 with 20 threads
+[WEB] http://localhost:2020/  (web root: .../web)
+```
+
+> Gặp lỗi? Xem bảng [xử lý sự cố](#troubleshooting) ở mục 7.10.
 
 <p align="center">
   <img src="docs/screenshots/web-dashboard-enterprise.png" alt="Dashboard quản trị" width="92%" />
@@ -44,6 +134,7 @@
 
 | # | Nội dung |
 |---|----------|
+| ⚡ | [Chạy thử trong 5 phút](#quick-start) |
 | 1 | [Mục đích & bài toán nghiệp vụ](#muc-dich) |
 | 2 | [Kiến trúc & luồng hoạt động](#kien-truc) |
 | 3 | [Nghiệp vụ & quy tắc xử lý](#nghiep-vu) |
@@ -52,11 +143,12 @@
 | 6 | [Danh sách API](#api) |
 | 7 | [Cài đặt & chạy chương trình](#chay) |
 | 8 | [Kiểm thử raw-socket & bằng chứng](#kiem-thu) |
-| 9 | [Bộ câu hỏi bảo vệ chuyên sâu](#bao-ve) |
-| 10 | [Giao diện](#giao-dien) |
-| 11 | [Cấu trúc project](#cau-truc) |
-| 12 | [Hạn chế & hướng phát triển](#han-che) |
-| 13 | [Tác giả & license](#tac-gia) |
+| 9 | [Kịch bản demo khi bảo vệ](#demo) |
+| 10 | [Bộ câu hỏi bảo vệ chuyên sâu](#bao-ve) |
+| 11 | [Giao diện](#giao-dien) |
+| 12 | [Cấu trúc project](#cau-truc) |
+| 13 | [Hạn chế & hướng phát triển](#han-che) |
+| 14 | [Tác giả & license](#tac-gia) |
 
 ---
 
@@ -258,7 +350,7 @@ sequenceDiagram
 - Descriptor phải đúng **128 chiều**, không chứa `NaN`/`Infinity`, mỗi giá trị `|v| <= 3.0`.
 - Ảnh minh chứng phải là data URL JPEG/PNG, giới hạn kích thước.
 - Lần quét đầu tiên sẽ **tự đăng ký** mẫu khuôn mặt; các lần sau so khớp với ngưỡng Euclidean `0.58`.
-- GPS lấy từ browser, server chỉ kiểm tra miền giá trị; **chưa kiểm tra bán kính geofence** (ghi rõ ở mục 12).
+- GPS lấy từ browser, server chỉ kiểm tra miền giá trị; **chưa kiểm tra bán kính geofence** (ghi rõ ở mục 13).
 
 ### 3.5. Nghỉ phép, ca làm, ghi chú
 
@@ -405,7 +497,7 @@ Client mở 1 TCP connection
 - Server tự thử `localhost:3307` trước, fallback `localhost:3306` (XAMPP).
 - Có thể override bằng `-Dchamcong.db.url=...` hoặc biến môi trường `CHAMCONG_DB_URL`.
 - Hầu hết truy vấn dùng `PreparedStatement` để bind tham số; một số `SELECT` tĩnh không có input người dùng dùng `Statement`.
-- Mỗi thao tác mở/đóng `Connection` qua try-with-resources; **chưa dùng connection pool** (ghi ở mục 12).
+- Mỗi thao tác mở/đóng `Connection` qua try-with-resources; **chưa dùng connection pool** (ghi ở mục 13).
 
 ### 4.6. CSV & MIME
 
@@ -607,32 +699,115 @@ erDiagram
 
 ## 7. Cài đặt & chạy chương trình
 
-### 7.1. Yêu cầu
+> Phần này hướng dẫn từ máy trắng đến lúc mở được giao diện. Nếu chỉ muốn chạy nhanh, dùng [⚡ Chạy thử trong 5 phút](#quick-start); phần dưới giải thích từng bước và cách xử lý lỗi.
 
-- **JDK 17+** (`java -version`)
-- **MySQL 8+** hoặc **MariaDB** (XAMPP cũng được)
-- **JavaFX SDK 21.0.5** nếu chạy desktop client / server dashboard
-- Thư viện trong `lib/`: MySQL Connector/J, Ikonli, JavaFX SDK
+### 7.1. Yêu cầu môi trường
 
-### 7.2. Import database
+| Thành phần | Bắt buộc | Phiên bản / ghi chú |
+|---|:---:|---|
+| **JDK** | ✅ | 17+ (khuyến nghị 21), phải có cả `java` và `javac` |
+| **MySQL / MariaDB** | ✅ | MySQL 8+ hoặc MariaDB 10.4+; XAMPP dùng cổng `3307` |
+| **MySQL Connector/J** | ✅ | Đã có tại `lib/mysql-connector-j-26.7.0.jar` |
+| **Trình duyệt** | ✅ | Chrome, Edge hoặc Firefox |
+| **JavaFX SDK 21.0.5** | ❌ chỉ desktop | Cần nếu chạy `ServerApp` / `ClientApp`; **không cần** cho web headless |
+
+Kiểm tra nhanh:
 
 ```powershell
-# XAMPP MySQL thường ở cổng 3307; MySQL cài trực tiếp thường 3306
-mysql -h 127.0.0.1 -P 3307 -u root -p -e "SOURCE database/chamcong_db.sql"
+java -version
+javac -version
+mysql --version
 ```
 
-Script tạo database `chamcong_db`, 6 bảng và dữ liệu mẫu. **Lưu ý:** file có `DROP DATABASE` — chạy lại sẽ xoá dữ liệu hiện có.
+Nếu PowerShell báo `mysql` không tồn tại, dùng đường dẫn XAMPP:
 
-Server tự thử `3307` trước rồi `3306`; có thể override:
+```powershell
+& "C:\xampp\mysql\bin\mysql.exe" --version
+```
+
+> **Về JavaFX:** repo không commit toàn bộ SDK vì dung lượng lớn. Nếu cần chạy Dashboard/Desktop Client, tải **JavaFX 21.0.5** từ [Gluon](https://gluonhq.com/products/javafx/), giải nén để có đúng đường dẫn `lib/javafx-sdk-21.0.5/lib/javafx.controls.jar`.
+
+> **Hệ điều hành:** các lệnh bên dưới viết cho **Windows/PowerShell**. Trên Linux/macOS, thay dấu `;` trong classpath bằng `:` và dùng `:` cho `--module-path` nếu cần.
+
+### 7.2. Lấy source code
+
+```powershell
+git clone https://github.com/Chamm286/HttpSocketChamCong-v2.git
+cd HttpSocketChamCong-v2
+```
+
+Nếu đã có source, bỏ qua bước này và mở terminal tại thư mục gốc project.
+
+<a id="import-db"></a>
+
+### 7.3. Import database
+
+Chọn đúng cổng MySQL đang chạy:
+
+```powershell
+# XAMPP MySQL (thường 3307)
+mysql -h 127.0.0.1 -P 3307 -u root -p -e "SOURCE database/chamcong_db.sql"
+
+# MySQL cài trực tiếp (thường 3306)
+mysql -h 127.0.0.1 -P 3306 -u root -p -e "SOURCE database/chamcong_db.sql"
+```
+
+Nếu `mysql` không có trong PATH:
+
+```powershell
+& "C:\xampp\mysql\bin\mysql.exe" -h 127.0.0.1 -P 3307 -u root -p -e "SOURCE database/chamcong_db.sql"
+```
+
+Kiểm tra database đã tạo:
+
+```powershell
+mysql -h 127.0.0.1 -P 3307 -u root -p -e "USE chamcong_db; SHOW TABLES;"
+```
+
+Kỳ vọng có **6 bảng**: `users`, `face_profiles`, `chamcong`, `leave_requests`, `work_shifts`, `work_notes`.
+
+> ⚠️ File SQL có `DROP DATABASE chamcong_db` — **chạy lại sẽ xoá dữ liệu hiện có**. Sao lưu trước nếu cần.
+
+### 7.4. Cấu hình kết nối database
+
+Server tự thử `localhost:3307` trước, sau đó `localhost:3306`; mặc định user `root`, mật khẩu rỗng.
 
 | System property | Biến môi trường | Mặc định |
 |---|---|---|
-| `-Dchamcong.db.url=` | `CHAMCONG_DB_URL` | tự thử 3307 → 3306 |
+| `-Dchamcong.db.url=` | `CHAMCONG_DB_URL` | tự thử `3307` → `3306` |
 | `-Dchamcong.db.user=` | `CHAMCONG_DB_USER` | `root` |
 | `-Dchamcong.db.password=` | `CHAMCONG_DB_PASSWORD` | rỗng |
 | `-Dchamcong.web.dir=` | `CHAMCONG_WEB_DIR` | tự tìm thư mục `web/` |
 
-### 7.3. Compile
+Ví dụ chỉ định MySQL cổng `3306` và mật khẩu:
+
+```powershell
+java -Dchamcong.db.url="jdbc:mysql://127.0.0.1:3306/chamcong_db?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Ho_Chi_Minh&useSSL=false&allowPublicKeyRetrieval=true" `
+     -Dchamcong.db.user=root -Dchamcong.db.password=your_password `
+     -cp "bin;lib/mysql-connector-j-26.7.0.jar" com.httpchamcong.server.HttpSocketServer
+```
+
+### 7.5. Compile
+
+#### Cách A — Headless, chỉ chạy web (khuyến nghị)
+
+Không cần JavaFX. Cách này compile toàn bộ server + controller + DAO, bỏ hai file giao diện desktop:
+
+```powershell
+New-Item -ItemType Directory -Force bin | Out-Null
+
+Get-ChildItem -Recurse -Filter *.java src |
+  Where-Object { $_.FullName -notmatch '\\client\\' -and $_.Name -ne 'ServerApp.java' } |
+  ForEach-Object FullName | Set-Content -Encoding ascii sources.txt
+
+javac -encoding UTF-8 -d bin -cp "lib\mysql-connector-j-26.7.0.jar" @sources.txt
+```
+
+Nếu compile thành công, trong `bin/` sẽ có các package `com/httpchamcong/...` và **không có lỗi** `package javafx... does not exist`.
+
+#### Cách B — Full, có JavaFX Dashboard + Desktop Client
+
+Cần JavaFX SDK đúng đường dẫn. Chạy trong **Command Prompt (cmd)** vì dùng dấu `^` nối dòng:
 
 ```bat
 dir /s /b src\*.java > sources.txt
@@ -644,63 +819,58 @@ javac -encoding UTF-8 -d bin ^
   @sources.txt
 ```
 
-### 7.4. Chạy server
+Hoặc chạy [`run.bat`](run.bat): script tự compile, mở Server Dashboard, mở Desktop Client và mở trình duyệt. `run.bat` **bắt buộc có JavaFX SDK**.
 
-**Cách nhanh nhất — headless, không cần JavaFX:**
+### 7.6. Chạy server
 
-```bash
+**Cách A — Headless (web + API, không cần JavaFX):**
+
+```powershell
 java -cp "bin;lib/mysql-connector-j-26.7.0.jar" com.httpchamcong.server.HttpSocketServer
 ```
 
-Log khởi động:
+> **Linux/macOS:** thay dấu `;` trong classpath bằng `:`, ví dụ `-cp "bin:lib/mysql-connector-j-26.7.0.jar"`.
+
+Log khởi động mong đợi:
 
 ```text
 [SERVER] Started on port 2020 with 20 threads
 [WEB] http://localhost:2020/  (web root: .../web)
 ```
 
-**Chạy kèm Server Dashboard JavaFX:**
+**Cách B — Server Dashboard JavaFX (xem log realtime, Clients, Live JSON):**
 
-```bash
-java --module-path "lib/javafx-sdk-21.0.5/lib" --add-modules javafx.controls,javafx.fxml ^
-  -cp "bin;lib/mysql-connector-j-26.7.0.jar;lib/ikonli-*.jar" ^
+```powershell
+java --module-path "lib/javafx-sdk-21.0.5/lib" --add-modules javafx.controls,javafx.fxml `
+  -cp "bin;lib/mysql-connector-j-26.7.0.jar;lib/ikonli-core-12.3.1.jar;lib/ikonli-javafx-12.3.1.jar;lib/ikonli-fontawesome5-pack-12.3.1.jar;lib/ikonli-fontawesome-pack-12.3.1.jar" `
   com.httpchamcong.server.ServerApp
 ```
 
-→ bấm **START SERVER**. Dashboard có log realtime, Clients, Requests, Live JSON.
+→ bấm **START SERVER**, hoặc thêm `--autostart` để server tự chạy ngay.
 
-**Chạy JavaFX Desktop Client (legacy/demo):**
+**Cách C — JavaFX Desktop Client (legacy/demo, tự build HTTP request bằng socket):**
 
-```bash
-java --module-path "lib/javafx-sdk-21.0.5/lib" --add-modules javafx.controls,javafx.fxml ^
-  -cp "bin;lib/mysql-connector-j-26.7.0.jar;lib/ikonli-*.jar" ^
+```powershell
+java --module-path "lib/javafx-sdk-21.0.5/lib" --add-modules javafx.controls,javafx.fxml `
+  -cp "bin;lib/mysql-connector-j-26.7.0.jar;lib/ikonli-core-12.3.1.jar;lib/ikonli-javafx-12.3.1.jar;lib/ikonli-fontawesome5-pack-12.3.1.jar;lib/ikonli-fontawesome-pack-12.3.1.jar" `
   com.httpchamcong.client.ClientApp
 ```
 
-Có thể trỏ client sang máy khác:
+Trỏ client sang máy khác:
 
-```bash
+```powershell
 java -Dchamcong.server.host=192.168.1.100 -Dchamcong.server.port=2020 ...
 ```
 
-### 7.5. Mở web client
+> Server luôn lắng nghe cổng **2020** (`HttpSocketServer.PORT`). Chỉ chạy **một** tiến trình server trên máy để tránh `Address already in use`.
+
+### 7.7. Mở web client & đăng nhập
 
 ```text
 http://localhost:2020/
 ```
 
-Web client được phục vụ bởi chính server Java — không cần Apache/Nginx.
-
-> **FaceID trên LAN:** `getUserMedia()` chỉ hoạt động trong **secure context** (`localhost` hoặc HTTPS). Nếu mở `http://192.168.x.x:2020/`, một số trình duyệt sẽ chặn camera. Khi demo LAN, dùng `localhost` trên máy server hoặc cấu hình HTTPS/reverse proxy.
-
-### 7.6. Demo 2 máy LAN
-
-1. Máy server chạy server, mở firewall cổng `2020`.
-2. Lấy IP LAN (ví dụ `192.168.40.100`).
-3. Máy client mở `http://192.168.40.100:2020/`.
-4. Server Dashboard → tab **Clients** hiển thị IP, số request, trạng thái online.
-
-### 7.7. Tài khoản demo
+Web client được phục vụ bởi chính server Java — **không cần Apache/Nginx**. Nếu server chạy đúng, trang đăng nhập hiện ra ngay.
 
 | Username | Password | Vai trò | Họ tên | Phòng ban |
 |---|---|---|---|---|
@@ -711,7 +881,51 @@ Web client được phục vụ bởi chính server Java — không cần Apache
 | ptdung | `12345678` | USER | Phạm Thị Dung | Phòng Nhân sự |
 | vmduc | `12345678` | USER | Võ Minh Đức | Phòng Chăm sóc khách hàng |
 
-> Mật khẩu đang lưu **plaintext** trong DB demo — đây là hạn chế có chủ đích, cần băm bằng BCrypt/PBKDF2 nếu triển khai thật.
+> Mật khẩu đang lưu **plaintext** trong DB demo — đây là hạn chế có chủ đích, cần băm bằng BCrypt/PBKDF2/Argon2 nếu triển khai thật.
+
+> **FaceID trên LAN:** `getUserMedia()` chỉ hoạt động trong **secure context** (`localhost` hoặc HTTPS). Nếu mở `http://192.168.x.x:2020/`, một số trình duyệt sẽ chặn camera. Khi demo LAN, dùng `localhost` trên máy server hoặc cấu hình HTTPS/reverse proxy.
+
+### 7.8. Demo 2 máy LAN
+
+1. Máy server chạy server và mở firewall cổng `2020`.
+2. Lấy IP LAN của máy server bằng `ipconfig` (ví dụ `192.168.40.100`).
+3. Máy client mở `http://192.168.40.100:2020/`.
+4. Server Dashboard → tab **Clients** hiển thị IP, số request, trạng thái online.
+
+Mở firewall bằng PowerShell **Administrator**:
+
+```powershell
+New-NetFirewallRule -DisplayName "ChamCong HTTP 2020" -Direction Inbound -Protocol TCP -LocalPort 2020 -Action Allow
+```
+
+### 7.9. Dừng server & chạy lại
+
+- Dừng server: `Ctrl + C` tại terminal đang chạy.
+- Kiểm tra cổng `2020` đang bị chiếm:
+
+```powershell
+netstat -ano | findstr :2020
+taskkill /PID <PID> /F
+```
+
+<a id="troubleshooting"></a>
+
+### 7.10. Xử lý sự cố thường gặp
+
+| Hiện tượng | Nguyên nhân | Cách xử lý |
+|---|---|---|
+| `'java' is not recognized` | Chưa cài JDK hoặc chưa thêm vào `PATH` | Cài JDK 17/21, mở terminal mới, kiểm tra `java -version` |
+| `'javac' is not recognized` | Chỉ có JRE, không có JDK | Cài JDK (không phải JRE), thêm `%JAVA_HOME%\bin` vào `PATH` |
+| `package javafx... does not exist` | Compile full nhưng thiếu JavaFX SDK | Dùng **Cách A — Headless**, hoặc tải JavaFX 21.0.5 đúng thư mục |
+| `ClassNotFoundException: com.mysql.cj.jdbc.Driver` | Thiếu Connector/J trong classpath | Thêm `lib\mysql-connector-j-26.7.0.jar` sau `bin;` |
+| `Communications link failure` | MySQL chưa chạy / sai cổng | Bật MySQL, kiểm tra `3307` hoặc `3306`, dùng `-Dchamcong.db.url` |
+| `Access denied for user 'root'` | Sai mật khẩu MySQL | Truyền `-Dchamcong.db.password=...` hoặc sửa cấu hình |
+| `Unknown database 'chamcong_db'` | Chưa import SQL | Chạy lại bước [7.3](#import-db) |
+| `Address already in use: bind` | Đã có server khác dùng cổng 2020 | `netstat -ano \| findstr :2020` rồi `taskkill /PID <PID> /F` |
+| Mở trang web bị `404` | Sai thư mục làm việc | Chạy lệnh tại thư mục gốc project, hoặc đặt `-Dchamcong.web.dir=...` |
+| Camera FaceID không mở | Trang chạy HTTP LAN, không phải secure context | Dùng `http://localhost:2020/` hoặc cấu hình HTTPS |
+| Đăng nhập sai dù đúng tài khoản | DB chưa có dữ liệu mẫu | Import lại `database/chamcong_db.sql` |
+| `UnsupportedClassVersionError` | JDK quá cũ | Nâng lên JDK 17+ rồi compile lại |
 
 ---
 
@@ -765,9 +979,53 @@ Kỳ vọng: `RESULT: 36 / 36 passed`.
 
 ---
 
+<a id="demo"></a>
+
+## 9. Kịch bản demo khi bảo vệ
+
+> Mục tiêu: trong **8–10 phút**, chứng minh cả **nghiệp vụ chạy thật** và **giao thức tự cài đặt** — không chỉ đọc slide.
+
+### 9.1. Chuẩn bị trước 5 phút
+
+- [ ] MySQL/MariaDB đang chạy và đã import `database/chamcong_db.sql`.
+- [ ] Server khởi động được, mở `http://localhost:2020/` thấy trang đăng nhập.
+- [ ] Chuẩn bị **2 tab/profile trình duyệt**: một cho `ADMIN`, một cho `USER` (hoặc dùng ẩn danh).
+- [ ] Cấp quyền camera cho `localhost`; kiểm tra FaceID trước một lần.
+- [ ] Mở sẵn terminal để chạy `docs/http-test.ps1`.
+- [ ] Mở sẵn `docs/HTTP_AUDIT.md` và thư mục `docs/screenshots/` làm phương án dự phòng.
+
+### 9.2. Trình tự demo
+
+| Thời lượng | Thao tác | Điểm cần chốt |
+|---|---|---|
+| 0:00–1:00 | Chạy server headless, chỉ vào log khởi động | `ServerSocket` bind cổng `2020`, pool **20 thread** |
+| 1:00–2:00 | Đăng nhập `Chamnee`, mở Dashboard | Phân quyền `ADMIN`; dữ liệu lấy từ MySQL qua JDBC |
+| 2:00–4:00 | Đăng nhập `pvkhai`, chấm công FaceID + GPS | Challenge → verify → `faceToken` → check-in; giờ do **server** ghi |
+| 4:00–5:00 | Xem lịch sử, trạng thái `WORKING`, xuất CSV | Nghiệp vụ một lần/ngày; CSV đúng MIME + `Content-Disposition` |
+| 5:00–6:00 | Gửi đơn nghỉ, quay lại `ADMIN` duyệt | Trạng thái `PENDING` → `APPROVED`, phân quyền route admin |
+| 6:00–7:30 | Chạy `docs/http-test.ps1` | **36/36 passed**; log raw request/response |
+| 7:30–8:30 | Mở Server Dashboard → Live Log / Live JSON | Thấy `[TCP]`, parse HTTP, status code và `X-Request-Trace` |
+| 8:30–9:00 | Chốt lại kiến trúc và giới hạn | Nêu rõ phần tự viết, phần chưa làm (TLS, chunked…) |
+
+### 9.3. Câu chốt khi kết thúc
+
+> “Điểm em muốn thầy đánh giá không chỉ là giao diện, mà là **server HTTP/1.1 em tự viết trên TCP socket**: tự parse request line/header/body, tự build status line/header/body, tự quản lý keep-alive, routing, JSON API, file tĩnh và các lớp chống lỗi giao thức. Nghiệp vụ chấm công chỉ là **bài toán ứng dụng** để chứng minh hệ thống chạy thật.”
+
+### 9.4. Phương án dự phòng
+
+| Tình huống | Cách xử lý |
+|---|---|
+| Camera bị chặn | Demo trên `http://localhost:2020/`, hoặc dùng video quay sẵn; **không giả lập `faceToken`** vì server sẽ từ chối |
+| Mạng LAN không vào được | Kiểm tra firewall cổng `2020`, dùng đúng IP `ipconfig`, thử `ping` |
+| MySQL lỗi | Chạy lại MySQL, kiểm tra cổng `3307/3306`, import lại DB |
+| Cổng 2020 bị chiếm | `netstat -ano \| findstr :2020` → `taskkill /PID <PID> /F` |
+| Không kịp chạy test | Mở sẵn kết quả `36/36` trong `docs/HTTP_AUDIT.md` và ảnh chụp màn hình |
+
+---
+
 <a id="bao-ve"></a>
 
-## 9. Bộ câu hỏi bảo vệ chuyên sâu
+## 10. Bộ câu hỏi bảo vệ chuyên sâu
 
 <details>
 <summary><strong>1. Vì sao gọi đây là đồ án Lập trình mạng, không chỉ là ứng dụng web?</strong></summary>
@@ -875,7 +1133,7 @@ Chạy JavaFX Desktop Client (`ClientApp` + `SocketHttpClient`): client tự m�
 
 <a id="giao-dien"></a>
 
-## 10. Giao diện
+## 11. Giao diện
 
 Giao diện dùng palette **Ocean Emerald**: xanh biển sâu + ngọc lục bảo + vàng amber, **không dùng tím/violet/magenta**. Có light/dark mode, responsive desktop/tablet/mobile, card thống kê, bảng dữ liệu, modal, toast và hiệu ứng chuyển động nhẹ.
 
@@ -897,7 +1155,7 @@ Giao diện dùng palette **Ocean Emerald**: xanh biển sâu + ngọc lục b�
 
 <a id="cau-truc"></a>
 
-## 11. Cấu trúc project
+## 12. Cấu trúc project
 
 ```text
 HttpSocketChamCong/
@@ -934,7 +1192,9 @@ HttpSocketChamCong/
 │       └── ClientApp.java
 │
 ├── database/chamcong_db.sql          # Schema + dữ liệu mẫu
+├── run.bat                           # Compile + chạy full (JavaFX)
 ├── docs/
+│   ├── assets/banner.svg             # Hero banner của README
 │   ├── HTTP_AUDIT.md                 # Ma trận tuân thủ HTTP/1.1
 │   ├── http-test.ps1                 # 36 test raw-socket
 │   └── screenshots/
@@ -948,7 +1208,7 @@ HttpSocketChamCong/
 
 <a id="han-che"></a>
 
-## 12. Hạn chế & hướng phát triển
+## 13. Hạn chế & hướng phát triển
 
 | # | Hạn chế hiện tại | Hướng khắc phục |
 |---|---|---|
@@ -969,7 +1229,7 @@ HttpSocketChamCong/
 
 <a id="tac-gia"></a>
 
-## 13. Tác giả & license
+## 14. Tác giả & license
 
 **Nguyễn Thị Bích Trâm**
 
@@ -984,6 +1244,6 @@ HttpSocketChamCong/
 
 <div align="center">
 
-<sub>Đồ án Lập trình mạng · HTTP/1.1 trên Socket TCP/IP · Java · MySQL</sub>
+<sub>Hệ thống Chấm công Trực tuyến · Đồ án Lập trình mạng · HTTP/1.1 trên Socket TCP/IP · Java · MySQL</sub>
 
 </div>
