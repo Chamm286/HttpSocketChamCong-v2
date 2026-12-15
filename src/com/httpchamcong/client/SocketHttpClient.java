@@ -13,15 +13,16 @@ import java.nio.charset.StandardCharsets;
  * ═══════════════════════════════════════════════════════════════
  *
  *  🅰️ CHẠY TRÊN 1 MÁY (Local):
- *     mặc định HOST = "localhost"
+ *     java -Dchamcong.server.host=localhost ...
  *
  *  🅱️ CHẠY TRÊN 2 MÁY (LAN):
- *     java -Dchamcong.server.host=192.168.1.100 ...
+ *     mặc định HOST = "192.168.2.77" (IP LAN hiện tại của máy server)
+ *     java -Dchamcong.server.host=192.168.2.31 ...   // nếu đổi IP tĩnh
  *     hoặc set biến môi trường CHAMCONG_SERVER_HOST
  */
 public class SocketHttpClient {
 
-    private static final String HOST = getConfig("chamcong.server.host", "CHAMCONG_SERVER_HOST", "localhost");
+    private static final String HOST = getConfig("chamcong.server.host", "CHAMCONG_SERVER_HOST", "192.168.2.77");
     private static final int PORT = Integer.getInteger("chamcong.server.port", 2020);
     private static final int CONNECT_TIMEOUT_MS = 5000;   // 5 giây
     private static final int READ_TIMEOUT_MS = 15000;     // 15 giây

@@ -41,7 +41,8 @@ start "ChamCong ServerApp" cmd /k java --module-path "lib\javafx-sdk-21.0.5\lib"
 echo.
 echo Da mo Server Dashboard.
 echo   1. Bam "BAT SERVER" de mo ServerSocket TCP + ket noi MySQL.
-echo   2. Sau do mo web client:  http://localhost:2020/
-echo      hoac desktop client bang lenh trong README.md.
+echo   2. May khac trong LAN mo web client:  http://192.168.2.77:2020/
+echo      Tren may server co the dung:          http://localhost:2020/
+echo      Hoac desktop client bang lenh trong README.md.
 echo.
 pause

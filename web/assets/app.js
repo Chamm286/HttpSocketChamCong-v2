@@ -2441,7 +2441,7 @@ async function renderProfile(root) {
           <div class="kv-row"><span>Họ và tên</span><strong>${esc(user.fullName || '—')}</strong></div>
           <div class="kv-row"><span>Vai trò</span><strong>${roleBadge(user.role)}</strong></div>
           <div class="kv-row"><span>Giao thức</span><strong>HTTP/1.1 · Socket TCP</strong></div>
-          <div class="kv-row"><span>Máy chủ</span><strong>${esc(location.host || 'localhost:2020')}</strong></div>
+          <div class="kv-row"><span>Máy chủ</span><strong>${esc(location.host || '192.168.2.77:2020')}</strong></div>
         </div>
       </section>
 
@@ -2782,7 +2782,7 @@ function init() {
   try { theme = localStorage.getItem('cc.theme') || 'light'; } catch {}
   applyTheme(theme);
 
-  const host = location.host || 'localhost:2020';
+  const host = location.host || '192.168.2.77:2020';
   const hostEl = $('#login-server-host');
   if (hostEl) hostEl.textContent = host;
 

@@ -22,7 +22,7 @@
             "request": "launch",
             "mainClass": "com.httpchamcong.client.ClientApp",
             "projectName": "HttpSocketChamCong",
-            "vmArgs": "--module-path lib/javafx-sdk-21.0.5/lib --add-modules javafx.controls,javafx.fxml"
+            "vmArgs": "-Dchamcong.server.host=192.168.2.77 --module-path lib/javafx-sdk-21.0.5/lib --add-modules javafx.controls,javafx.fxml"
         },
         {
             "type": "java",
