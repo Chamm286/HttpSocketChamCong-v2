@@ -1,0 +1,203 @@
+﻿@startuml
+!pragma layout smetana
+skinparam backgroundColor #FFFFFF
+skinparam classAttributeIconSize 0
+skinparam classFontName "Segoe UI"
+skinparam classFontSize 10
+skinparam defaultFontName "Segoe UI"
+skinparam defaultFontSize 10
+skinparam nodesep 22
+skinparam ranksep 30
+skinparam packageStyle rectangle
+skinparam shadowing false
+hide empty members
+
+title Client – Class Diagram (code thực tế)
+
+package "CLIENT – CLASS DIAGRAM" as CLIENT #F4F9FF {
+    class "JsonUtil" as JsonUtil <<utility>> {
+        +{static} escape(String): String
+        +{static} getString(String, String): String
+        +{static} getRaw(String, String): String
+        +{static} getDouble(String, String): Double
+        +{static} getInt(String, String): Integer
+        +{static} getBoolean(String, String): Boolean
+        +{static} getDoubleArray(String, String): double[]
+    }
+
+    class "ClientApp" as ClientApp <<JavaFX Application>> {
+        -http: SocketHttpClient
+        -primaryStage: Stage
+        -fullName: String
+        -role: String
+        -username: String
+        -contentArea: VBox
+        -pageTitle: Label
+        -pageSubtitle: Label
+        -clockLabel: Label
+        -activeBtn: Button
+        -attendanceBtn: Button
+        -attendanceTicker: Timeline
+        -userField: TextField
+        -passField: PasswordField
+        -loginError: Label
+        -currentPage: int
+        -pageLimit: int
+        +start(Stage): void
+        +{static} main(String[]): void
+        -showLogin(): void
+        -showRegisterDialog(): void
+        -showMain(String, String): void
+        -showHome(): void
+        -showAttendance(): void
+        -showChangePassword(): void
+        -showLeaveRequest(): void
+        -showWorkShift(): void
+        -showWorkNote(): void
+        -showAllNotes(): void
+        -showShiftManagement(): void
+        -showUserManagement(): void
+        -showLeaveManagement(): void
+        -showHistory(): void
+        -showStats(): void
+        -showAdmin(): void
+        -loadTodayStatus(Consumer~TodayStatus~): void
+        -performAttendance(String, Button, Label, Runnable): void
+        -doLogin(): void
+    }
+
+    class "SocketHttpClient" as SocketHttpClient <<TCP HTTP/1.1 client>> {
+        -{static} HOST: String
+        -{static} PORT: int
+        -{static} CONNECT_TIMEOUT_MS: int
+        -{static} READ_TIMEOUT_MS: int
+        -token: String
+        +setToken(String): void
+        +getToken(): String
+        +{static} getServerInfo(): String
+        +{static} getBaseUrl(): String
+        +get(String): String
+        +post(String, String): String
+        +delete(String): String
+        -request(String, String, String): String
+    }
+
+    class "ClientApp.TodayStatus" as TodayStatus <<private static nested>> {
+        ~date: String
+        ~checkIn: String
+        ~checkOut: String
+        ~status: String
+        ~serverTime: String
+        ~error: String
+        ~workedMinutes: int
+        ~isWorking(): boolean
+        ~isCompleted(): boolean
+        ~isNotCheckedIn(): boolean
+    }
+
+    class "ClientApp.LeaveRow" as LeaveRow <<DTO>> {
+        +id: int
+        +startDate: String
+        +endDate: String
+        +reason: String
+        +status: String
+        +LeaveRow(int, String, String, String, String)
+    }
+
+    class "ClientApp.ShiftRow" as ShiftRow <<DTO>> {
+        +id: int
+        +shiftDate: String
+        +shiftType: String
+        +note: String
+        +ShiftRow(int, String, String, String)
+    }
+
+    class "ClientApp.NoteRow" as NoteRow <<DTO>> {
+        +id: int
+        +username: String
+        +fullName: String
+        +noteDate: String
+        +content: String
+        +plan: String
+        +createdAt: String
+        +NoteRow(int, String, String, String, String, String, String)
+    }
+
+    class "ClientApp.ShiftAdminRow" as ShiftAdminRow <<DTO>> {
+        +id: int
+        +username: String
+        +fullName: String
+        +shiftDate: String
+        +shiftType: String
+        +note: String
+        +ShiftAdminRow(int, String, String, String, String, String)
+    }
+
+    class "ClientApp.UserRow" as UserRow <<DTO>> {
+        +username: String
+        +fullName: String
+        +role: String
+        +UserRow(String, String, String)
+    }
+
+    class "ClientApp.HistRow" as HistRow <<DTO>> {
+        +date: String
+        +in: String
+        +out: String
+        +total: String
+        +status: String
+        +HistRow(String, String, String, String, String)
+    }
+
+    class "ClientApp.AdminRow" as AdminRow <<DTO>> {
+        +username: String
+        +fullName: String
+        +date: String
+        +in: String
+        +out: String
+        +total: String
+        +status: String
+        +AdminRow(String, String, String, String, String, String, String)
+    }
+}
+
+' ============================================================
+' SERVER
+' ============================================================
+
+' QUAN HỆ CLIENT
+' ============================================================
+ClientApp -[hidden]right- JsonUtil
+SocketHttpClient -[hidden]right- ClientApp
+ClientApp "1" *-right- "1" SocketHttpClient : http
+TodayStatus -[hidden]right- LeaveRow
+LeaveRow -[hidden]right- ShiftRow
+ShiftRow -[hidden]right- NoteRow
+NoteRow -[hidden]right- ShiftAdminRow
+ShiftAdminRow -[hidden]right- UserRow
+UserRow -[hidden]right- HistRow
+HistRow -[hidden]right- AdminRow
+ClientApp .left.> JsonUtil : uses
+ClientApp ..> TodayStatus : creates
+ClientApp ..> LeaveRow : creates
+ClientApp ..> ShiftRow : creates
+ClientApp ..> NoteRow : creates
+ClientApp ..> ShiftAdminRow : creates
+ClientApp ..> UserRow : creates
+ClientApp ..> HistRow : creates
+ClientApp ..> AdminRow : creates
+
+' ============================================================
+
+note bottom of CLIENT
+  <b>Client – giải thích ngắn</b>
+  ClientApp là JavaFX Application trung tâm: điều phối form đăng nhập / đăng ký /
+  chấm công / nghỉ phép / ca / ghi chú / admin. Mỗi request đi qua SocketHttpClient
+  (TCP socket mới cho từng request, HTTP/1.1, Connection: close) và được parse
+  bằng JsonUtil. Các DTO nested giữ dữ liệu bảng/cột trả về để hiển thị.
+end note
+
+@enduml
+
+
+

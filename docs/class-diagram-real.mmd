@@ -1,0 +1,890 @@
+﻿%% HttpSocketChamCong — Class Diagram thực tế (Client + Server)
+%% Nguồn: src/com/httpchamcong/**/*.java, database/chamcong_db.sql,
+%% database/face_persistence.sql. Visibility: - private, + public, ~ package-private.
+classDiagram
+    direction TB
+
+    namespace CLIENT {
+        class JsonUtil {
+            <<utility>>
+            +escape(String) String
+            +getString(String, String) String
+            +getRaw(String, String) String
+            +getDouble(String, String) Double
+            +getInt(String, String) Integer
+            +getBoolean(String, String) Boolean
+            +getDoubleArray(String, String) double[]
+        }
+
+        class ClientApp {
+            <<JavaFX Application>>
+            -http: SocketHttpClient
+            -primaryStage: Stage
+            -fullName: String
+            -role: String
+            -username: String
+            -contentArea: VBox
+            -pageTitle: Label
+            -pageSubtitle: Label
+            -clockLabel: Label
+            -activeBtn: Button
+            -attendanceBtn: Button
+            -attendanceTicker: Timeline
+            -userField: TextField
+            -passField: PasswordField
+            -loginError: Label
+            -currentPage: int
+            -pageLimit: int
+            +start(Stage) void
+            +main(String[]) void
+            -showLogin() void
+            -showRegisterDialog() void
+            -showMain(String, String) void
+            -showHome() void
+            -showAttendance() void
+            -showChangePassword() void
+            -showLeaveRequest() void
+            -showWorkShift() void
+            -showWorkNote() void
+            -showAllNotes() void
+            -showShiftManagement() void
+            -showUserManagement() void
+            -showLeaveManagement() void
+            -showHistory() void
+            -showStats() void
+            -showAdmin() void
+            -loadTodayStatus(Consumer~TodayStatus~) void
+            -performAttendance(String, Button, Label, Runnable) void
+            -doLogin() void
+        }
+
+        class SocketHttpClient {
+            <<TCP HTTP/1.1 client>>
+            -HOST: String
+            -PORT: int
+            -CONNECT_TIMEOUT_MS: int
+            -READ_TIMEOUT_MS: int
+            -token: String
+            +setToken(String) void
+            +getToken() String
+            +getServerInfo() String
+            +getBaseUrl() String
+            +get(String) String
+            +post(String, String) String
+            +delete(String) String
+            -request(String, String, String) String
+        }
+
+        class TodayStatus {
+            <<ClientApp private static nested>>
+            ~date: String
+            ~checkIn: String
+            ~checkOut: String
+            ~status: String
+            ~serverTime: String
+            ~error: String
+            ~workedMinutes: int
+            ~isWorking() boolean
+            ~isCompleted() boolean
+            ~isNotCheckedIn() boolean
+        }
+
+        class LeaveRow {
+            <<ClientApp DTO>>
+            +id: int
+            +startDate: String
+            +endDate: String
+            +reason: String
+            +status: String
+            +LeaveRow(int, String, String, String, String)
+        }
+
+        class ShiftRow {
+            <<ClientApp DTO>>
+            +id: int
+            +shiftDate: String
+            +shiftType: String
+            +note: String
+            +ShiftRow(int, String, String, String)
+        }
+
+        class NoteRow {
+            <<ClientApp DTO>>
+            +id: int
+            +username: String
+            +fullName: String
+            +noteDate: String
+            +content: String
+            +plan: String
+            +createdAt: String
+            +NoteRow(int, String, String, String, String, String, String)
+        }
+
+        class ShiftAdminRow {
+            <<ClientApp DTO>>
+            +id: int
+            +username: String
+            +fullName: String
+            +shiftDate: String
+            +shiftType: String
+            +note: String
+            +ShiftAdminRow(int, String, String, String, String, String)
+        }
+
+        class UserRow {
+            <<ClientApp DTO>>
+            +username: String
+            +fullName: String
+            +role: String
+            +UserRow(String, String, String)
+        }
+
+        class HistRow {
+            <<ClientApp DTO>>
+            +date: String
+            +in: String
+            +out: String
+            +total: String
+            +status: String
+            +HistRow(String, String, String, String, String)
+        }
+
+        class AdminRow {
+            <<ClientApp DTO>>
+            +username: String
+            +fullName: String
+            +date: String
+            +in: String
+            +out: String
+            +total: String
+            +status: String
+            +AdminRow(String, String, String, String, String, String, String)
+        }
+    }
+
+    namespace SERVER {
+        class ServerApp {
+            <<JavaFX Server Dashboard>>
+            -server: HttpSocketServer
+            -statusBadge: Label
+            -dbStatusLabel: Label
+            -connectionLabel: Label
+            -activeClientsVal: Label
+            -totalRequestsVal: Label
+            -uptimeVal: Label
+            -serverIpLabel: Label
+            -logArea: TextArea
+            -startBtn: Button
+            -stopBtn: Button
+            -clientTable: TableView~ClientInfo~
+            -requestTable: TableView~RequestLog~
+            -requestChart: LineChart
+            -requestLogs: ObservableList~RequestLog~
+            +start(Stage) void
+            +main(String[]) void
+            -startServer() void
+            -stopServer() void
+            -setServerUi(boolean) void
+            -setDbStatus(boolean) void
+            -buildDashboardPane() VBox
+            -buildRequestPane() VBox
+            -buildLogPane() VBox
+            -buildLiveJsonPane() VBox
+            -buildEndpointPane() VBox
+            -buildTesterPane() VBox
+            -buildSettingsPane() VBox
+            -refreshClientTable() void
+            -doSendTest() void
+            -updateServerIp() void
+            -startStatsTimer() void
+            -log(String) void
+        }
+
+        class HttpSocketServer {
+            <<TCP Server :2020>>
+            +PORT: int
+            +POOL_SIZE: int
+            -serverSocket: ServerSocket
+            -pool: ExecutorService
+            -running: boolean
+            -acceptThread: Thread
+            -router: Router
+            -activeSockets: Set~Socket~
+            -logListener: LogListener
+            +setLogListener(LogListener) void
+            +start() void
+            +stop() void
+            +isRunning() boolean
+            +logExternal(String) void
+            +main(String[]) void
+            -acceptLoop() void
+            -logNetworkAddresses() void
+            -log(String) void
+        }
+
+        class LogListener {
+            <<interface>>
+            +onLog(String) void
+        }
+
+        class ClientHandler {
+            <<Runnable>>
+            -IDLE_TIMEOUT_MS: int
+            -BODY_TIMEOUT_MS: int
+            -MAX_REQUESTS_PER_CONNECTION: int
+            -socket: Socket
+            -router: Router
+            -server: HttpSocketServer
+            +ClientHandler(Socket, Router, HttpSocketServer)
+            +run() void
+            -addCorsHeaders(String, HttpResponseBuilder) void
+            -captureJsonResponse(String, String, HttpResponseBuilder) void
+            -addRequestTrace(HttpRequestParser, HttpResponseBuilder) void
+        }
+
+        class HttpRequestParser {
+            <<HTTP/1.1 parser>>
+            -MAX_HEADER_BYTES: int
+            -MAX_BODY_BYTES: int
+            -method: String
+            -path: String
+            -version: String
+            -headers: Map~String,String~
+            -params: Map~String,String~
+            -body: String
+            -rawHead: String
+            -keepAlive: boolean
+            -remoteAddress: String
+            -remotePort: int
+            +parse(InputStream) HttpRequestParser
+            +parse(InputStream, Socket, int, int) HttpRequestParser
+            +getMethod() String
+            +getPath() String
+            +getVersion() String
+            +getHeaders() Map~String,String~
+            +getParams() Map~String,String~
+            +getBody() String
+            +isKeepAlive() boolean
+            +getHeader(String) String
+            +getBearerToken() String
+            +getRawRequestHead() String
+            +getRawRequest() String
+            +getRawRequestRedacted() String
+            +getRemoteAddress() String
+            +getRemotePort() int
+            +setRemoteAddress(String, int) void
+        }
+
+        class HttpParseException {
+            <<IOException>>
+            -statusCode: int
+            +HttpParseException(int, String)
+            +getStatusCode() int
+        }
+
+        class HttpResponseBuilder {
+            <<HTTP/1.1 response>>
+            -statusCode: int
+            -statusText: String
+            -headers: Map~String,String~
+            -body: String
+            -rawBody: byte[]
+            +status(int) HttpResponseBuilder
+            +header(String, String) HttpResponseBuilder
+            +removeHeader(String) HttpResponseBuilder
+            +connection(boolean) HttpResponseBuilder
+            +body(String) HttpResponseBuilder
+            +bodyBytes(byte[], String) HttpResponseBuilder
+            +json(String) HttpResponseBuilder
+            +getBodyBytes() byte[]
+            +getBodyLength() int
+            +getHeaders() Map~String,String~
+            +writeTo(OutputStream) void
+            +writeTo(OutputStream, boolean) void
+            +getStatusCode() int
+            +getStatusText() String
+            +getBody() String
+        }
+
+        class Router {
+            <<route path -> controller>>
+            -SUPPORTED_METHODS: Set~String~
+            -auth: AuthController
+            -chamCong: ChamCongController
+            -admin: AdminController
+            -userCtrl: UserController
+            -leaveCtrl: LeaveController
+            -workShiftCtrl: WorkShiftController
+            -noteCtrl: NoteController
+            -fileCtrl: FileController
+            -dashboardCtrl: DashboardController
+            -faceCtrl: FaceController
+            +handle(HttpRequestParser) HttpResponseBuilder
+            -methodNotAllowed(String) HttpResponseBuilder
+            -handleLogout(HttpRequestParser) HttpResponseBuilder
+            -handlePing() HttpResponseBuilder
+        }
+
+        class AuthController {
+            +login(HttpRequestParser) HttpResponseBuilder
+        }
+        class UserController {
+            +register(HttpRequestParser) HttpResponseBuilder
+            +changePassword(HttpRequestParser) HttpResponseBuilder
+            +profile(HttpRequestParser) HttpResponseBuilder
+        }
+        class ChamCongController {
+            +today(HttpRequestParser) HttpResponseBuilder
+            +checkIn(HttpRequestParser) HttpResponseBuilder
+            +checkOut(HttpRequestParser) HttpResponseBuilder
+            +history(HttpRequestParser) HttpResponseBuilder
+            +exportCsv(HttpRequestParser) HttpResponseBuilder
+        }
+        class AdminController {
+            +getAll(HttpRequestParser) HttpResponseBuilder
+            +listUsers(HttpRequestParser) HttpResponseBuilder
+            +addUser(HttpRequestParser) HttpResponseBuilder
+            +updateUser(HttpRequestParser) HttpResponseBuilder
+            +deleteUser(HttpRequestParser) HttpResponseBuilder
+            +monitor(HttpRequestParser) HttpResponseBuilder
+        }
+        class LeaveController {
+            +request(HttpRequestParser) HttpResponseBuilder
+            +list(HttpRequestParser) HttpResponseBuilder
+            +all(HttpRequestParser) HttpResponseBuilder
+            +updateStatus(HttpRequestParser) HttpResponseBuilder
+            +getById(HttpRequestParser, String) HttpResponseBuilder
+            +delete(HttpRequestParser, String) HttpResponseBuilder
+        }
+        class WorkShiftController {
+            +register(HttpRequestParser) HttpResponseBuilder
+            +list(HttpRequestParser) HttpResponseBuilder
+            +delete(HttpRequestParser, String) HttpResponseBuilder
+        }
+        class NoteController {
+            +save(HttpRequestParser) HttpResponseBuilder
+            +listMy(HttpRequestParser) HttpResponseBuilder
+            +today(HttpRequestParser) HttpResponseBuilder
+            +listAll(HttpRequestParser) HttpResponseBuilder
+            +delete(HttpRequestParser, String) HttpResponseBuilder
+        }
+        class FaceController {
+            +status(HttpRequestParser) HttpResponseBuilder
+            +challenge(HttpRequestParser) HttpResponseBuilder
+            +verify(HttpRequestParser) HttpResponseBuilder
+            +reset(HttpRequestParser) HttpResponseBuilder
+            +desktopStart(HttpRequestParser) HttpResponseBuilder
+            +desktopContext(HttpRequestParser) HttpResponseBuilder
+            +desktopVerify(HttpRequestParser) HttpResponseBuilder
+            +desktopResult(HttpRequestParser) HttpResponseBuilder
+        }
+        class DashboardController {
+            +stats(HttpRequestParser) HttpResponseBuilder
+            +adminStats(HttpRequestParser) HttpResponseBuilder
+        }
+        class FileController {
+            +download(HttpRequestParser, String) HttpResponseBuilder
+        }
+
+        class DBConnection {
+            <<JDBC connection gate>>
+            -DEFAULT_URLS: String[]
+            -USER: String
+            -PASSWORD: String
+            -workingUrl: String
+            -initialized: boolean
+            +getConnection() Connection
+            +initialize() void
+            +shutdown() void
+            +isInitialized() boolean
+            +getWorkingUrl() String
+        }
+        class UserDAO {
+            +findUser(String, String) User
+            +findByUsername(String) User
+            +findByEmail(String) User
+            +loadAll() List~User~
+            +insert(User) boolean
+            +insertReturningId(User) long
+            +updatePassword(String, String) boolean
+            +update(User) boolean
+            +delete(String) boolean
+        }
+        class ChamCongDAO {
+            +loadAll() List~ChamCong~
+            +findByUser(String) List~ChamCong~
+            +findToday(String) ChamCong
+            +checkIn(String, String) boolean
+            +checkIn(String, String, Double, Double, boolean, Double, Double, String, String) boolean
+            +checkOut(String, String, boolean, Double, Double, String) boolean
+            +count() int
+        }
+        class LeaveDAO {
+            +insert(LeaveRequest) boolean
+            +findByUser(String) List~LeaveRequest~
+            +loadAll() List~LeaveRequest~
+            +updateStatus(int, String) boolean
+            +findById(int) LeaveRequest
+            +deleteById(int) boolean
+        }
+        class WorkShiftDAO {
+            +insert(WorkShift) boolean
+            +exists(String, String, String) boolean
+            +findByUser(String) List~WorkShift~
+            +loadAll() List~WorkShift~
+            +findById(int) WorkShift
+            +deleteById(int) boolean
+        }
+        class WorkNoteDAO {
+            +saveOrUpdate(WorkNote) boolean
+            +findByUserAndDate(String, String) WorkNote
+            +findByUser(String) List~WorkNote~
+            +loadAll() List~WorkNote~
+            +findById(int) WorkNote
+            +deleteById(int) boolean
+        }
+        class FaceProfileDAO {
+            +find(String) FaceProfile
+            +save(String, double[], String, double) boolean
+            +touchVerified(String) boolean
+            +delete(String) boolean
+        }
+        class FaceAuthDAO {
+            <<face_* tables>>
+            -schemaReady: boolean
+            +ensureSchema() void
+            +createChallenge(String, String, String, int, String, String) boolean
+            +consumeChallenge(String, String, String) ChallengeRow
+            +createToken(String, String, String, double, double, String, int, String, String) boolean
+            +consumeToken(String, String, String) TokenRow
+            +createSession(String, String, String, String, int, String, String) boolean
+            +getSession(String) SessionRow
+            +completeSession(String, String, double, double, String) boolean
+            +errorSession(String, String) boolean
+        }
+        class FaceAuditDAO {
+            <<face_verification_logs>>
+            -schemaReady: boolean
+            +ensureSchema() void
+            +log(Event) boolean
+        }
+
+        class SessionManager {
+            <<RAM session>>
+            +TTL_MS: long
+            -sessions: Map~String,Session~
+            +createSession(String, User) void
+            +getUser(String) User
+            +remove(String) void
+            +cleanupExpired() void
+            +activeSessions() int
+        }
+        class Session {
+            <<SessionManager nested>>
+            ~user: User
+            ~expiresAt: long
+            ~Session(User, long)
+        }
+        class PasswordUtil {
+            <<PBKDF2>>
+            +hash(String) String
+            +verify(String, String) boolean
+            +isHashed(String) boolean
+            +needsRehash(String) boolean
+        }
+        class ValidationUtil {
+            <<validation>>
+            +isIsoDate(String) boolean
+            +isValidRole(String) boolean
+            +isValidUsername(String) boolean
+            +isValidEmail(String) boolean
+            +isValidPassword(String) boolean
+            +isValidLeaveStatus(String) boolean
+        }
+        class FaceAuthStore {
+            <<challenge / token / session>>
+            +TTL_MS: long
+            +TTL_SECONDS: int
+            +LIVENESS_MIN: double
+            +DETECTION_MIN: double
+            +createChallenge(String, String, String, String) Challenge
+            +consumeChallenge(String, String, String) Challenge
+            +issueFaceToken(String, String, double, double, String, String, String) String
+            +consumeToken(String, String, String) Proof
+            +createDesktopSession(String, String, String, String) DesktopSession
+            +getDesktopSession(String) DesktopSession
+            +errorDesktopSession(String, String) boolean
+            +completeDesktopSession(String, String, double, double, String) boolean
+        }
+        class FaceRecognitionService {
+            <<FaceID matching>>
+            +MATCH_THRESHOLD: double
+            +DESCRIPTOR_SIZE: int
+            +verifyOrEnroll(String, double[], double, String) Result
+            +validDescriptor(double[]) boolean
+        }
+        class ClientManager {
+            <<online clients>>
+            -clients: Map~String,ClientInfo~
+            -TIMEOUT_SECONDS: int
+            +addOrUpdate(String, String, int) void
+            +setOffline(String) void
+            +getAll() Map~String,ClientInfo~
+            +getOnlineCount() int
+            +clear() void
+        }
+        class ServerStats {
+            <<metrics>>
+            +serverStarted() void
+            +clientConnected() void
+            +clientDisconnected() void
+            +recordRequest(String, String, int, long, int, String) void
+            +recordJsonResponse(String, String, int, String) void
+            +getTotalRequests() long
+            +getUptime() String
+            +getActiveClients() int
+        }
+        class StaticFileHandler {
+            <<web root>>
+            -webRoot: Path
+            +serve(String, String) HttpResponseBuilder
+            +describeRoot() String
+        }
+
+        class User {
+            <<model>>
+            -username: String
+            -password: String
+            -fullName: String
+            -role: String
+            -department: String
+            -phone: String
+            -avatarUrl: String
+            -email: String
+            +User(String, String, String, String)
+            +User(String, String, String, String, String, String, String, String)
+            +toJson() String
+            +toString() String
+        }
+        class ChamCong {
+            <<model>>
+            -username: String
+            -fullName: String
+            -date: String
+            -checkIn: String
+            -checkOut: String
+            -checkinLat: Double
+            -checkinLng: Double
+            -checkinFaceVerified: boolean
+            -checkinFaceScore: Double
+            -checkinLiveness: Double
+            -checkoutFaceVerified: boolean
+            -checkoutFaceScore: Double
+            -checkoutLiveness: Double
+            -note: String
+            +ChamCong(String, String, String, String)
+            +toJson() String
+            +toString() String
+        }
+        class FaceProfile {
+            <<model>>
+            -username: String
+            -descriptor: double[]
+            -imageData: String
+            -livenessScore: double
+            -enrolledAt: String
+            -lastVerifiedAt: String
+            +FaceProfile(String, double[], String, double, String, String)
+        }
+        class LeaveRequest {
+            <<model>>
+            -id: int
+            -username: String
+            -fullName: String
+            -startDate: String
+            -endDate: String
+            -reason: String
+            -status: String
+            -leaveType: String
+            +LeaveRequest(String, String, String, String, String)
+            +toJson() String
+        }
+        class WorkShift {
+            <<model>>
+            -id: int
+            -username: String
+            -fullName: String
+            -shiftDate: String
+            -shiftType: String
+            -note: String
+            +WorkShift(int, String, String, String, String, String)
+            +toJson() String
+        }
+        class WorkNote {
+            <<model>>
+            -id: int
+            -username: String
+            -noteDate: String
+            -content: String
+            -plan: String
+            -createdAt: String
+            -fullName: String
+            +WorkNote()
+            +WorkNote(String, String, String, String)
+            +toJson() String
+        }
+
+        class ChallengeRow {
+            <<FaceAuthDAO DTO>>
+            +id: String
+            +username: String
+            +action: String
+            +createdAt: long
+        }
+        class TokenRow {
+            <<FaceAuthDAO DTO>>
+            +username: String
+            +action: String
+            +score: double
+            +liveness: double
+            +image: String
+            +createdAt: long
+        }
+        class SessionRow {
+            <<FaceAuthDAO DTO>>
+            +id: String
+            +username: String
+            +action: String
+            +challengeId: String
+            +status: String
+            +message: String
+            +score: double
+            +distance: double
+            +faceToken: String
+            +createdAt: long
+        }
+        class FaceEvent {
+            <<FaceAuditDAO.Event>>
+            +username: String
+            +action: String
+            +event: String
+            +result: String
+            +message: String
+            +score: Double
+            +distance: Double
+            +liveness: Double
+            +detection: Double
+            +challengeId: String
+            +sessionId: String
+            +faceToken: String
+            +httpMethod: String
+            +httpPath: String
+            +httpVersion: String
+            +statusCode: Integer
+            +remoteAddr: String
+            +userAgent: String
+            +keepAlive: Boolean
+            +requestTrace: String
+        }
+        class FaceChallenge {
+            <<FaceAuthStore.Challenge>>
+            +id: String
+            +username: String
+            +action: String
+            +createdAt: long
+        }
+        class FaceProof {
+            <<FaceAuthStore.Proof>>
+            +username: String
+            +action: String
+            +score: double
+            +liveness: double
+            +image: String
+            +createdAt: long
+        }
+        class DesktopSession {
+            <<FaceAuthStore.DesktopSession>>
+            +id: String
+            +username: String
+            +action: String
+            +challengeId: String
+            +createdAt: long
+            +status: String
+            +message: String
+            +score: double
+            +distance: double
+            +faceToken: String
+        }
+        class FaceResult {
+            <<FaceRecognitionService.Result>>
+            +verified: boolean
+            +enrolled: boolean
+            +matched: boolean
+            +distance: double
+            +score: double
+            +message: String
+            +fail(String) Result
+        }
+        class ClientInfo {
+            <<ClientManager.ClientInfo>>
+            -username: String
+            -ip: String
+            -port: int
+            -loginTime: LocalDateTime
+            -lastActivity: LocalDateTime
+            -requestCount: int
+            -status: String
+            +getUsername() String
+            +getIp() String
+            +getPort() int
+            +getRequestCount() int
+            +getStatus() String
+            +getLoginTimeStr() String
+            +getLastActivityStr() String
+        }
+        class RequestLog {
+            <<ServerApp.RequestLog>>
+            +time: String
+            +method: String
+            +path: String
+            +status: String
+            +duration: String
+            +bytes: String
+            +clientIp: String
+        }
+
+        class MySQL {
+            <<database>>
+            +chamcong_db
+            +users
+            +face_profiles
+            +face_challenges
+            +face_tokens
+            +face_sessions
+            +face_verification_logs
+            +chamcong
+            +leave_requests
+            +work_shifts
+            +work_notes
+        }
+    }
+
+    %% ===================== CLIENT RELATIONS =====================
+    ClientApp "1" *-- "1" SocketHttpClient : http
+    ClientApp ..> JsonUtil : uses
+    ClientApp ..> TodayStatus : creates
+    ClientApp ..> LeaveRow : creates
+    ClientApp ..> ShiftRow : creates
+    ClientApp ..> NoteRow : creates
+    ClientApp ..> ShiftAdminRow : creates
+    ClientApp ..> UserRow : creates
+    ClientApp ..> HistRow : creates
+    ClientApp ..> AdminRow : creates
+
+    %% ===================== SERVER CORE =====================
+    ServerApp "1" *-- "1" HttpSocketServer : server
+    HttpSocketServer "1" *-- "1" Router : router
+    HttpSocketServer "1" --> "0..*" ClientHandler : pool.execute()
+    HttpSocketServer --> LogListener : callback log
+    ClientHandler ..> HttpRequestParser : parse()
+    ClientHandler ..> HttpResponseBuilder : writeTo()
+    ClientHandler --> Router : handle(req)
+    ClientHandler ..> ClientManager : addOrUpdate()
+    ClientHandler ..> ServerStats : recordRequest()
+    ServerApp ..> ClientManager : monitor
+    ServerApp ..> ServerStats : metrics
+
+    %% ===================== ROUTER -> CONTROLLERS =====================
+    Router --> AuthController
+    Router --> UserController
+    Router --> ChamCongController
+    Router --> AdminController
+    Router --> LeaveController
+    Router --> WorkShiftController
+    Router --> NoteController
+    Router --> FaceController
+    Router --> DashboardController
+    Router --> FileController
+    Router ..> SessionManager : bearer token
+    Router ..> StaticFileHandler : serve web
+    Router ..> JsonUtil : escape / getString
+
+    %% ===================== CONTROLLERS -> DAO / SUPPORT =====================
+    AuthController ..> UserDAO : findUser()
+    AuthController ..> SessionManager : createSession()
+    UserController ..> UserDAO : findByUsername / insert
+    UserController ..> ValidationUtil : validate
+    UserController ..> SessionManager : getUser()
+    ChamCongController ..> ChamCongDAO : checkIn/out/history
+    ChamCongController ..> FaceAuthStore : consumeToken()
+    ChamCongController ..> FaceAuditDAO : log()
+    ChamCongController ..> SessionManager : getUser()
+    AdminController ..> UserDAO : CRUD users
+    AdminController ..> ChamCongDAO : getAll()
+    AdminController ..> SessionManager : requireAdmin()
+    LeaveController ..> LeaveDAO : CRUD / status
+    LeaveController ..> ValidationUtil : validate
+    LeaveController ..> SessionManager : getUser()
+    WorkShiftController ..> WorkShiftDAO : register/list/delete
+    WorkShiftController ..> SessionManager : getUser()
+    NoteController ..> WorkNoteDAO : save/list/delete
+    NoteController ..> SessionManager : getUser()
+    DashboardController ..> ChamCongDAO : stats
+    DashboardController ..> LeaveDAO : stats
+    DashboardController ..> UserDAO : stats
+    FaceController ..> FaceAuthStore : challenge/token
+    FaceController ..> FaceRecognitionService : verifyOrEnroll()
+    FaceController ..> FaceProfileDAO : find/save/reset
+    FaceController ..> FaceAuditDAO : log()
+    FaceController ..> SessionManager : auth()
+    FileController ..> HttpRequestParser : read file name
+    FileController ..> HttpResponseBuilder : response
+
+    %% ===================== DAO -> DB / MODELS =====================
+    UserDAO ..> DBConnection : JDBC
+    ChamCongDAO ..> DBConnection : JDBC
+    LeaveDAO ..> DBConnection : JDBC
+    WorkShiftDAO ..> DBConnection : JDBC
+    WorkNoteDAO ..> DBConnection : JDBC
+    FaceProfileDAO ..> DBConnection : JDBC
+    FaceAuthDAO ..> DBConnection : JDBC
+    FaceAuditDAO ..> DBConnection : JDBC
+    DBConnection --> MySQL : JDBC 3307/3306
+
+    UserDAO ..> PasswordUtil : hash / verify
+    UserDAO ..> User : returns
+    ChamCongDAO ..> ChamCong : returns
+    LeaveDAO ..> LeaveRequest : returns
+    WorkShiftDAO ..> WorkShift : returns
+    WorkNoteDAO ..> WorkNote : returns
+    FaceProfileDAO ..> FaceProfile : returns
+    FaceAuthDAO ..> ChallengeRow : returns
+    FaceAuthDAO ..> TokenRow : returns
+    FaceAuthDAO ..> SessionRow : returns
+    FaceAuditDAO ..> FaceEvent : logs
+    FaceAuthStore ..> FaceAuthDAO : persist
+    FaceAuthStore ..> FaceChallenge : creates
+    FaceAuthStore ..> FaceProof : creates
+    FaceAuthStore ..> DesktopSession : creates
+    FaceRecognitionService ..> FaceProfileDAO : enroll / match
+    FaceRecognitionService ..> FaceResult : returns
+    ClientManager ..> ClientInfo : contains
+    ServerApp ..> RequestLog : table rows
+
+    %% ===================== DAO -> MYSQL TABLE MAPPING =====================
+    UserDAO ..> MySQL : users
+    ChamCongDAO ..> MySQL : chamcong
+    LeaveDAO ..> MySQL : leave_requests
+    WorkShiftDAO ..> MySQL : work_shifts
+    WorkNoteDAO ..> MySQL : work_notes
+    FaceProfileDAO ..> MySQL : face_profiles
+    FaceAuthDAO ..> MySQL : face_challenges / face_tokens / face_sessions
+    FaceAuditDAO ..> MySQL : face_verification_logs
+
+    note for MySQL "Ánh xạ DAO → 10 bảng:<br/>UserDAO → users; ChamCongDAO → chamcong; LeaveDAO → leave_requests;<br/>WorkShiftDAO → work_shifts; WorkNoteDAO → work_notes; FaceProfileDAO → face_profiles;<br/>FaceAuthDAO → face_challenges, face_tokens, face_sessions;<br/>FaceAuditDAO → face_verification_logs.<br/>Khác tên: ChamCong.date ↔ work_date; checkinLat/Lng ↔ checkin_lat/lng;<br/>model ChamCong không có ảnh FaceID; LeaveRequest.leaveType ↔ leave_type;<br/>WorkNote.createdAt ↔ created_at; User không có field id; users.id là UNIQUE,<br/>khóa chính là username; face_challenges/tokens/sessions chỉ có index username, không FK."
+
+    note for ClientApp "ClientApp điều phối toàn bộ màn hình JavaFX; mỗi request gọi SocketHttpClient.<br/>SocketHttpClient mở Socket TCP mới cho từng request, gửi HTTP/1.1 với Connection: close,<br/>đọc response theo Content-Length. JsonUtil parse/escape JSON thủ công.<br/>Các DTO nested giữ dữ liệu bảng/cột trả về để hiển thị."
+
+    note for ServerApp "ServerApp bật/tắt server thủ công. HttpSocketServer.start() gọi<br/>DBConnection.initialize() rồi mới bind ServerSocket :2020; stop() đóng socket,<br/>pool và DB. ClientHandler đọc request → HttpRequestParser → Router →<br/>Controller → DAO → MySQL. Tên thật: WorkShiftController/WorkShiftDAO,<br/>WorkNoteDAO (không phải ShiftController/ShiftDAO/NoteDAO)."
+
+
