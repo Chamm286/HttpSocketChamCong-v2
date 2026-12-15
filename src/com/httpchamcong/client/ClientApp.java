@@ -1060,7 +1060,7 @@ public class ClientApp extends Application {
         actionTitle.setFont(Font.font("Segoe UI", FontWeight.BOLD, 18));
         actionTitle.setTextFill(Color.web(C_TEXT));
 
-        Label actionDesc = new Label("Lần đầu trong ngày: CHECK-IN. Khi kết thúc: CHECK-OUT. Desktop sẽ mở trình duyệt để quét FaceID bằng camera thật, sau đó server tự xác thực faceToken trước khi ghi giờ.");
+        Label actionDesc = new Label("Lần đầu trong ngày: CHECK-IN. Khi kết thúc: CHECK-OUT. Desktop sẽ mở trình duyệt để quét FaceID bằng camera thật, sau đó server tự xác thực faceToken trước khi ghi giờ. Nếu camera/FaceID không dùng được, hãy chọn xác thực bằng mật khẩu dự phòng.");
         actionDesc.setFont(Font.font("Segoe UI", 13));
         actionDesc.setTextFill(Color.web(C_MUTED));
         actionDesc.setWrapText(true);
@@ -1071,11 +1071,18 @@ public class ClientApp extends Application {
         actionBtn.setFont(Font.font("Segoe UI", FontWeight.BOLD, 15));
         actionBtn.setDisable(true);
 
+        Button passwordBtn = new Button("Chấm công bằng mật khẩu (dự phòng)");
+        passwordBtn.setPrefHeight(42);
+        passwordBtn.setMaxWidth(Double.MAX_VALUE);
+        passwordBtn.setFont(Font.font("Segoe UI", FontWeight.BOLD, 13));
+        passwordBtn.setStyle("-fx-background-color: transparent; -fx-text-fill: " + C_ACCENT + "; -fx-border-color: " + C_ACCENT + "; -fx-border-radius: 10; -fx-background-radius: 10; -fx-cursor: hand;");
+        passwordBtn.setDisable(true);
+
         Label result = new Label("");
         result.setFont(Font.font("Segoe UI", 13));
         result.setWrapText(true);
 
-        actionCard.getChildren().addAll(actionTitle, actionDesc, actionBtn, result);
+        actionCard.getChildren().addAll(actionTitle, actionDesc, actionBtn, passwordBtn, result);
 
         VBox ruleCard = new VBox(12);
         ruleCard.setPrefWidth(360);
@@ -1091,8 +1098,9 @@ public class ClientApp extends Application {
         Label r2 = ruleLabel("• Phải CHECK-IN trước khi CHECK-OUT.");
         Label r3 = ruleLabel("• Giờ vào / ra do SERVER ghi nhận, không sửa được từ client.");
         Label r4 = ruleLabel("• FaceID: camera thật + blink liveness + faceToken một lần.");
-        Label r5 = ruleLabel("• Ca làm chuẩn: 08:00 — 17:00.");
-        ruleCard.getChildren().addAll(ruleTitle, r1, r2, r3, r4, r5);
+        Label r5 = ruleLabel("• Phương án dự phòng: mật khẩu được server xác minh và ghi audit.");
+        Label r6 = ruleLabel("• Ca làm chuẩn: 08:00 — 17:00.");
+        ruleCard.getChildren().addAll(ruleTitle, r1, r2, r3, r4, r5, r6);
 
         actionRow.getChildren().addAll(actionCard, ruleCard);
 
@@ -1161,6 +1169,7 @@ public class ClientApp extends Application {
                 actionBtn.setText("THỬ LẠI KẾT NỐI");
                 styleActionButton(actionBtn, C_BLUE);
                 actionBtn.setDisable(false);
+                passwordBtn.setDisable(true);
                 return;
             }
 
@@ -1196,6 +1205,7 @@ public class ClientApp extends Application {
                 styleActionButton(actionBtn, C_BLUE);
                 actionBtn.setDisable(true);
             }
+            passwordBtn.setDisable(st.isCompleted());
         };
 
         Runnable loadRecent = () -> new Thread(() -> {
@@ -1215,6 +1225,7 @@ public class ClientApp extends Application {
 
         Runnable refresh = () -> {
             actionBtn.setDisable(true);
+            passwordBtn.setDisable(true);
             actionBtn.setText("ĐANG KIỂM TRA...");
             loadTodayStatus(st -> {
                 apply.accept(st);
@@ -1230,6 +1241,16 @@ public class ClientApp extends Application {
             }
             if (st.isCompleted()) return;
             confirmAttendance(st, actionBtn, result, refresh);
+        });
+
+        passwordBtn.setOnAction(e -> {
+            TodayStatus st = current[0];
+            if (st == null || st.error != null) {
+                refresh.run();
+                return;
+            }
+            if (st.isCompleted()) return;
+            confirmPasswordAttendance(st, actionBtn, passwordBtn, result, refresh);
         });
 
         // Đồng hồ realtime + thời gian làm việc tăng theo giây
@@ -1340,6 +1361,83 @@ public class ClientApp extends Application {
         });
     }
 
+    private void confirmPasswordAttendance(TodayStatus st, Button actionBtn, Button passwordBtn,
+                                           Label result, Runnable refresh) {
+        boolean isCheckIn = st.isNotCheckedIn();
+        String actionName = isCheckIn ? "CHECK-IN" : "CHECK-OUT";
+
+        Dialog<String> dialog = new Dialog<>();
+        dialog.initOwner(primaryStage);
+        dialog.initModality(Modality.WINDOW_MODAL);
+        dialog.setTitle("Xác thực bằng mật khẩu");
+        dialog.setHeaderText("Xác nhận " + actionName + " bằng mật khẩu đăng nhập");
+
+        PasswordField passwordField = new PasswordField();
+        passwordField.setPromptText("Nhập mật khẩu đăng nhập");
+        passwordField.setPrefWidth(360);
+        Label hint = new Label("Phương án dự phòng khi camera/FaceID không khả dụng. Server sẽ tự xác minh mật khẩu và ghi audit.");
+        hint.setWrapText(true);
+        hint.setMaxWidth(380);
+        hint.setTextFill(Color.web(C_MUTED));
+        VBox content = new VBox(10, hint, passwordField);
+        content.setPadding(new Insets(10, 4, 4, 4));
+        dialog.getDialogPane().setContent(content);
+        dialog.getDialogPane().getStylesheets().add(
+            "data:text/css," + java.net.URLEncoder.encode(getGlobalCss(), java.nio.charset.StandardCharsets.UTF_8));
+
+        ButtonType ok = new ButtonType("Xác nhận " + actionName, ButtonBar.ButtonData.OK_DONE);
+        ButtonType cancel = new ButtonType("Hủy", ButtonBar.ButtonData.CANCEL_CLOSE);
+        dialog.getDialogPane().getButtonTypes().setAll(ok, cancel);
+        dialog.setResultConverter(bt -> bt == ok ? passwordField.getText() : null);
+        dialog.setOnShown(e -> passwordField.requestFocus());
+
+        dialog.showAndWait().ifPresent(password -> {
+            if (password != null && !password.isBlank()) {
+                performPasswordAttendance(isCheckIn ? "checkin" : "checkout", password,
+                    actionBtn, passwordBtn, result, refresh);
+            }
+        });
+    }
+
+    private void performPasswordAttendance(String action, String password, Button actionBtn,
+                                           Button passwordBtn, Label result, Runnable refresh) {
+        actionBtn.setDisable(true);
+        passwordBtn.setDisable(true);
+        result.setText("⏳ Đang xác thực mật khẩu với server...");
+        result.setTextFill(Color.web(C_MUTED));
+
+        new Thread(() -> {
+            try {
+                String body = "{\"password\":\"" + JsonUtil.escape(password)
+                    + "\",\"method\":\"PASSWORD\"}";
+                String res = http.post("/api/" + action, body);
+                String msg = JsonUtil.getString(res, "msg");
+                String err = JsonUtil.getString(res, "error");
+                String time = JsonUtil.getString(res, "time");
+                String method = JsonUtil.getString(res, "authMethod");
+
+                Platform.runLater(() -> {
+                    if (msg != null) {
+                        result.setText("✅ " + msg + (time != null ? " — " + time : "")
+                            + (method != null ? " · " + method : ""));
+                        result.setTextFill(Color.web(C_GREEN));
+                    } else {
+                        result.setText("❌ " + (err != null ? err : res));
+                        result.setTextFill(Color.web(C_RED));
+                    }
+                    refresh.run();
+                });
+            } catch (Exception ex) {
+                Platform.runLater(() -> {
+                    result.setText("❌ " + ex.getMessage());
+                    result.setTextFill(Color.web(C_RED));
+                    actionBtn.setDisable(false);
+                    passwordBtn.setDisable(false);
+                });
+            }
+        }).start();
+    }
+
     private void performAttendance(String action, Button actionBtn, Label result, Runnable refresh) {
         actionBtn.setDisable(true);
         result.setText("⏳ Đang tạo phiên FaceID...");
@@ -1359,7 +1457,7 @@ public class ClientApp extends Application {
 
                 String url = scanUrl.startsWith("http")
                     ? scanUrl
-                    : SocketHttpClient.getBaseUrl() + scanUrl;
+                    : SocketHttpClient.getFaceScanBaseUrl() + scanUrl;
                 openFaceScanBrowser(url);
 
                 Platform.runLater(() -> {

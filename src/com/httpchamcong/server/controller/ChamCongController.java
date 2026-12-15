@@ -2,6 +2,7 @@ package com.httpchamcong.server.controller;
 
 import com.httpchamcong.dao.ChamCongDAO;
 import com.httpchamcong.dao.FaceAuditDAO;
+import com.httpchamcong.dao.UserDAO;
 import com.httpchamcong.model.ChamCong;
 import com.httpchamcong.model.User;
 import com.httpchamcong.server.FaceAuthStore;
@@ -88,6 +89,7 @@ public class ChamCongController {
         if (lng == null) lng = JsonUtil.getDouble(req.getBody(), "checkinLng");
         String note = JsonUtil.getString(req.getBody(), "note");
         String faceToken = JsonUtil.getString(req.getBody(), "faceToken");
+        String password = JsonUtil.getString(req.getBody(), "password");
 
         // 1) Validate GPS trước khi tiêu thụ faceToken.
         if (lat != null && (lat < -90 || lat > 90)) {
@@ -115,34 +117,68 @@ public class ChamCongController {
                 .json("{\"error\":\"Hom nay da check-in roi\"}");
         }
 
-        // 3) Chỉ tiêu thụ faceToken ngay trước khi ghi DB (one-time-use).
-        FaceAuthStore.Proof proof =
-            FaceAuthStore.consumeToken(u.getUsername(), "CHECKIN", faceToken);
-        if (proof == null) {
-            FaceAuditDAO.Event ev = audit(req, u, "CHECKIN", "CHECKIN", "FAIL",
-                "Can xac thuc FaceID truoc khi check-in", 400);
-            FaceAuditDAO.log(ev);
-            return new HttpResponseBuilder().status(400)
-                .json("{\"error\":\"Can xac thuc FaceID truoc khi check-in\"}");
+        // 3) Xác thực FaceID (faceToken một lần) hoặc mật khẩu dự phòng.
+        //    Mật khẩu chỉ được chấp nhận khi server tự xác minh với UserDAO;
+        //    server không tin bất kỳ cờ faceVerified nào do client gửi lên.
+        FaceAuthStore.Proof proof = null;
+        String authMethod;
+        if (faceToken != null && !faceToken.isBlank()) {
+            proof = FaceAuthStore.consumeToken(u.getUsername(), "CHECKIN", faceToken);
+            if (proof == null) {
+                FaceAuditDAO.Event ev = audit(req, u, "CHECKIN", "CHECKIN", "FAIL",
+                    "Can xac thuc FaceID truoc khi check-in", 400);
+                FaceAuditDAO.log(ev);
+                return new HttpResponseBuilder().status(400)
+                    .json("{\"error\":\"Can xac thuc FaceID truoc khi check-in\"}");
+            }
+            authMethod = "FACEID";
+        } else {
+            if (password == null || password.isBlank()) {
+                FaceAuditDAO.Event ev = audit(req, u, "CHECKIN", "CHECKIN", "FAIL",
+                    "Can xac thuc FaceID hoac mat khau truoc khi check-in", 400);
+                FaceAuditDAO.log(ev);
+                return new HttpResponseBuilder().status(400)
+                    .json("{\"error\":\"Can xac thuc FaceID hoac mat khau truoc khi check-in\"}");
+            }
+            if (UserDAO.findUser(u.getUsername(), password) == null) {
+                FaceAuditDAO.Event ev = audit(req, u, "CHECKIN", "CHECKIN", "FAIL",
+                    "Mat khau xac nhan khong dung", 400);
+                FaceAuditDAO.log(ev);
+                return new HttpResponseBuilder().status(400)
+                    .json("{\"error\":\"Mat khau xac nhan khong dung\"}");
+            }
+            authMethod = "PASSWORD";
         }
 
         // Giờ do server ghi nhận, client không gửi giờ lên.
         String time = LocalTime.now().format(TIME_FMT);
-        if (!ChamCongDAO.checkIn(u.getUsername(), time, lat, lng, true,
-                proof.score, proof.liveness, proof.image, note)) {
+        String savedNote = note;
+        if ("PASSWORD".equals(authMethod)) {
+            String marker = "Xac thuc bang mat khau du phong";
+            savedNote = note == null || note.isBlank() ? marker : note + " | " + marker;
+        }
+        Double faceScore = proof == null ? null : proof.score;
+        Double liveness = proof == null ? null : proof.liveness;
+        String faceImage = proof == null ? null : proof.image;
+        boolean faceVerified = proof != null;
+        if (!ChamCongDAO.checkIn(u.getUsername(), time, lat, lng, faceVerified,
+                faceScore, liveness, faceImage, savedNote)) {
             FaceAuditDAO.Event ev = audit(req, u, "CHECKIN", "CHECKIN", "FAIL",
                 "Hom nay da check-in roi", 400);
-            ev.score = proof.score;
-            ev.liveness = proof.liveness;
+            ev.score = faceScore;
+            ev.liveness = liveness;
             FaceAuditDAO.log(ev);
             return new HttpResponseBuilder().status(400)
                 .json("{\"error\":\"Hom nay da check-in roi\"}");
         }
 
         FaceAuditDAO.Event ev = audit(req, u, "CHECKIN", "CHECKIN", "SUCCESS",
-            "Check-in thanh cong, face image/score/liveness da luu MySQL", 200);
-        ev.score = proof.score;
-        ev.liveness = proof.liveness;
+            faceVerified
+                ? "Check-in thanh cong, face image/score/liveness da luu MySQL"
+                : "Check-in thanh cong bang mat khau du phong (server da xac minh)",
+            200);
+        ev.score = faceScore;
+        ev.liveness = liveness;
         FaceAuditDAO.log(ev);
 
         ChamCong saved = ChamCongDAO.findToday(u.getUsername());
@@ -152,7 +188,7 @@ public class ChamCongController {
         }
 
         return new HttpResponseBuilder().status(200)
-            .json(attendanceJson(saved, "Check-in thanh cong", LocalTime.now()));
+            .json(attendanceJson(saved, "Check-in thanh cong", LocalTime.now(), authMethod));
     }
 
     // ============ CHECK-OUT ============
@@ -170,6 +206,7 @@ public class ChamCongController {
                 .json("{\"error\":\"Chua dang nhap\"}");
 
         String faceToken = JsonUtil.getString(req.getBody(), "faceToken");
+        String password = JsonUtil.getString(req.getBody(), "password");
 
         // 1) Validate trạng thái từ MySQL trước khi tiêu thụ faceToken.
         ChamCong today = ChamCongDAO.findToday(u.getUsername());
@@ -188,33 +225,60 @@ public class ChamCongController {
                 .json("{\"error\":\"Hom nay da check-out roi\"}");
         }
 
-        // 2) Chỉ tiêu thụ faceToken ngay trước khi UPDATE DB.
-        FaceAuthStore.Proof proof =
-            FaceAuthStore.consumeToken(u.getUsername(), "CHECKOUT", faceToken);
-        if (proof == null) {
-            FaceAuditDAO.Event ev = audit(req, u, "CHECKOUT", "CHECKOUT", "FAIL",
-                "Can xac thuc FaceID truoc khi check-out", 400);
-            FaceAuditDAO.log(ev);
-            return new HttpResponseBuilder().status(400)
-                .json("{\"error\":\"Can xac thuc FaceID truoc khi check-out\"}");
+        // 2) Xác thực FaceID (faceToken một lần) hoặc mật khẩu dự phòng.
+        FaceAuthStore.Proof proof = null;
+        String authMethod;
+        if (faceToken != null && !faceToken.isBlank()) {
+            proof = FaceAuthStore.consumeToken(u.getUsername(), "CHECKOUT", faceToken);
+            if (proof == null) {
+                FaceAuditDAO.Event ev = audit(req, u, "CHECKOUT", "CHECKOUT", "FAIL",
+                    "Can xac thuc FaceID truoc khi check-out", 400);
+                FaceAuditDAO.log(ev);
+                return new HttpResponseBuilder().status(400)
+                    .json("{\"error\":\"Can xac thuc FaceID truoc khi check-out\"}");
+            }
+            authMethod = "FACEID";
+        } else {
+            if (password == null || password.isBlank()) {
+                FaceAuditDAO.Event ev = audit(req, u, "CHECKOUT", "CHECKOUT", "FAIL",
+                    "Can xac thuc FaceID hoac mat khau truoc khi check-out", 400);
+                FaceAuditDAO.log(ev);
+                return new HttpResponseBuilder().status(400)
+                    .json("{\"error\":\"Can xac thuc FaceID hoac mat khau truoc khi check-out\"}");
+            }
+            if (UserDAO.findUser(u.getUsername(), password) == null) {
+                FaceAuditDAO.Event ev = audit(req, u, "CHECKOUT", "CHECKOUT", "FAIL",
+                    "Mat khau xac nhan khong dung", 400);
+                FaceAuditDAO.log(ev);
+                return new HttpResponseBuilder().status(400)
+                    .json("{\"error\":\"Mat khau xac nhan khong dung\"}");
+            }
+            authMethod = "PASSWORD";
         }
 
+        Double faceScore = proof == null ? null : proof.score;
+        Double liveness = proof == null ? null : proof.liveness;
+        String faceImage = proof == null ? null : proof.image;
+        boolean faceVerified = proof != null;
         String time = LocalTime.now().format(TIME_FMT);
-        if (!ChamCongDAO.checkOut(u.getUsername(), time, true,
-                proof.score, proof.liveness, proof.image)) {
+        if (!ChamCongDAO.checkOut(u.getUsername(), time, faceVerified,
+                faceScore, liveness, faceImage)) {
             FaceAuditDAO.Event ev = audit(req, u, "CHECKOUT", "CHECKOUT", "FAIL",
                 "Chua check-in hoac da check-out", 400);
-            ev.score = proof.score;
-            ev.liveness = proof.liveness;
+            ev.score = faceScore;
+            ev.liveness = liveness;
             FaceAuditDAO.log(ev);
             return new HttpResponseBuilder().status(400)
                 .json("{\"error\":\"Chua check-in hoac da check-out\"}");
         }
 
         FaceAuditDAO.Event ev = audit(req, u, "CHECKOUT", "CHECKOUT", "SUCCESS",
-            "Check-out thanh cong, face image/score/liveness da luu MySQL", 200);
-        ev.score = proof.score;
-        ev.liveness = proof.liveness;
+            faceVerified
+                ? "Check-out thanh cong, face image/score/liveness da luu MySQL"
+                : "Check-out thanh cong bang mat khau du phong (server da xac minh)",
+            200);
+        ev.score = faceScore;
+        ev.liveness = liveness;
         FaceAuditDAO.log(ev);
 
         ChamCong saved = ChamCongDAO.findToday(u.getUsername());
@@ -224,7 +288,7 @@ public class ChamCongController {
         }
 
         return new HttpResponseBuilder().status(200)
-            .json(attendanceJson(saved, "Check-out thanh cong", LocalTime.now()));
+            .json(attendanceJson(saved, "Check-out thanh cong", LocalTime.now(), authMethod));
     }
 
     /**
@@ -232,6 +296,11 @@ public class ChamCongController {
      * Không hardcode giờ vào/ra; workedMinutes được tính từ checkIn/checkOut.
      */
     private String attendanceJson(ChamCong c, String message, LocalTime serverTime) {
+        return attendanceJson(c, message, serverTime, null);
+    }
+
+    private String attendanceJson(ChamCong c, String message, LocalTime serverTime,
+                                  String authMethod) {
         String date = c != null && c.getDate() != null
             ? c.getDate()
             : LocalDate.now().toString();
@@ -269,7 +338,11 @@ public class ChamCongController {
           .append("\"note\":\"").append(JsonUtil.escape(c == null ? "" : c.getNote())).append("\",")
           .append("\"status\":\"").append(status).append("\",")
           .append("\"workedMinutes\":").append(workedMinutes).append(",")
-          .append("\"serverTime\":\"").append(JsonUtil.escape(now)).append("\"}");
+          .append("\"serverTime\":\"").append(JsonUtil.escape(now)).append("\"");
+        if (authMethod != null && !authMethod.isEmpty()) {
+            sb.append(",\"authMethod\":\"").append(JsonUtil.escape(authMethod)).append("\"");
+        }
+        sb.append("}");
         return sb.toString();
     }
 

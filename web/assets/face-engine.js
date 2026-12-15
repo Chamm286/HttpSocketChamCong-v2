@@ -14,11 +14,11 @@
   'use strict';
 
   const MODEL_URL = '/assets/models';
-  const DETECT_INTERVAL = 90;       // ms giữa các lần detect liveness
-  const BLINK_WINDOW_MS = 9000;     // thời gian tối đa chờ blink
+  const DETECT_INTERVAL = 75;       // ms giữa các lần detect liveness
+  const BLINK_WINDOW_MS = 15000;     // thời gian tối đa chờ blink
   const MIN_FACE_RATIO = 0.20;      // khuôn mặt tối thiểu theo chiều rộng video
   const EAR_OPEN_MIN = 0.17;
-  const EAR_BLINK_RATIO = 0.66;
+  const EAR_BLINK_RATIO = 0.72;
 
   let modelsPromise = null;
 

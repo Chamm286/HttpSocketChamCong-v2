@@ -1319,6 +1319,10 @@ async function renderAttendance(root) {
           ${st === 'COMPLETED' ? 'disabled' : ''}>
           ${icon(actionIcon)} ${actionText}
         </button>
+        <button type="button" class="btn btn-ghost" id="att-password" style="width:100%;margin-top:10px"
+          ${st === 'COMPLETED' ? 'disabled' : ''}>
+          ${icon('key')} Chấm công bằng mật khẩu (dự phòng)
+        </button>
         <div class="att-result" id="att-result"></div>
       </section>
 
@@ -1475,6 +1479,9 @@ async function renderAttendance(root) {
         if (retryBtn) retryBtn.hidden = true;
 
         try {
+          if (window.isSecureContext === false) {
+            throw new Error('Camera bị chặn vì trang đang mở qua HTTP LAN. Hãy mở http://localhost:2020 hoặc dùng HTTPS, hoặc chọn "Chấm công bằng mật khẩu (dự phòng)".');
+          }
           const faceStatus = await api('/api/face/status');
           state.lastFaceStorage = faceStatus;
           renderNetEvidence(root, traceStart);
@@ -1561,6 +1568,54 @@ async function renderAttendance(root) {
 
       setTimeout(startScan, 80);
       await modalPromise;
+    });
+  }
+
+  const pwdBtn = $('#att-password');
+  if (pwdBtn && st !== 'COMPLETED') {
+    pwdBtn.addEventListener('click', async () => {
+      const isCheckIn = st !== 'WORKING';
+      const actionName = isCheckIn ? 'CHECK-IN' : 'CHECK-OUT';
+      await openModal({
+        title: `Xác thực bằng mật khẩu — ${actionName}`,
+        subtitle: 'Phương án dự phòng khi camera/FaceID không khả dụng.',
+        iconName: 'key',
+        tone: isCheckIn ? 'success' : 'warning',
+        confirmText: `Xác nhận ${actionName}`,
+        body: `
+          <div class="field">
+            <label>Mật khẩu đăng nhập</label>
+            <div class="input-wrap"><input id="manual-password" type="password" autocomplete="current-password" placeholder="Nhập mật khẩu..." /></div>
+          </div>
+          <div class="field">
+            <label>Ghi chú (không bắt buộc)</label>
+            <div class="input-wrap"><input id="manual-note" placeholder="VD: Camera không mở được..." /></div>
+          </div>
+          <p class="muted">Server tự xác minh mật khẩu với tài khoản đang đăng nhập; phương thức PASSWORD được ghi audit và lưu vào bản ghi chấm công.</p>`,
+        onConfirm: async modal => {
+          const password = $('#manual-password', modal)?.value || '';
+          if (!password.trim()) throw new Error('Nhập mật khẩu để xác nhận.');
+          const note = $('#manual-note', modal)?.value.trim() || '';
+          const g = await getGeo();
+          const res = await api(isCheckIn ? '/api/checkin' : '/api/checkout', {
+            method: 'POST',
+            body: {
+              password,
+              note,
+              lat: g.lat,
+              lng: g.lng,
+              method: 'PASSWORD',
+            },
+          });
+          toast(
+            isCheckIn ? 'Check-in thành công' : 'Check-out thành công',
+            `Xác thực bằng mật khẩu · Server ghi nhận lúc ${res.time}`,
+            'success'
+          );
+          renderRoute();
+          return true;
+        },
+      });
     });
   }
 }

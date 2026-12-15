@@ -1,9 +1,12 @@
 package com.httpchamcong.client;
 
 import java.io.*;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.NetworkInterface;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import java.util.Enumeration;
 
 /**
  * HTTP Client — tự build HTTP/1.1 request thủ công và gửi qua Socket TCP.
@@ -46,6 +49,43 @@ public class SocketHttpClient {
     /** Base URL cho Web Client / trang quét FaceID. */
     public static String getBaseUrl() {
         return "http://" + HOST + ":" + PORT;
+    }
+
+    /**
+     * Trang FaceID cần secure context để mở camera. localhost luôn được
+     * trình duyệt coi là secure context; IP LAN qua HTTP thì không.
+     * Nếu server đang chạy trên chính máy này, dùng localhost cho trang quét.
+     */
+    public static String getFaceScanBaseUrl() {
+        return isServerOnThisMachine() ? "http://localhost:" + PORT : getBaseUrl();
+    }
+
+    /** Kiểm tra HOST cấu hình có phải là một địa chỉ của chính máy này không. */
+    public static boolean isServerOnThisMachine() {
+        String host = HOST == null ? "" : HOST.trim();
+        if (host.isEmpty()) return false;
+        if ("localhost".equalsIgnoreCase(host)
+                || "127.0.0.1".equals(host)
+                || "::1".equals(host)) {
+            return true;
+        }
+        try {
+            Enumeration<NetworkInterface> ifaces = NetworkInterface.getNetworkInterfaces();
+            while (ifaces != null && ifaces.hasMoreElements()) {
+                NetworkInterface ni = ifaces.nextElement();
+                if (!ni.isUp() || ni.isLoopback()) continue;
+                Enumeration<InetAddress> addrs = ni.getInetAddresses();
+                while (addrs.hasMoreElements()) {
+                    String ip = addrs.nextElement().getHostAddress();
+                    int zone = ip.indexOf('%');
+                    if (zone >= 0) ip = ip.substring(0, zone);
+                    if (ip.equalsIgnoreCase(host)) return true;
+                }
+            }
+        } catch (Exception ignored) {
+            // Nếu không đọc được interface, chỉ dùng các kiểm tra phía trên.
+        }
+        return false;
     }
 
     public String get(String path) throws IOException {

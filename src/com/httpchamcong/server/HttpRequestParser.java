@@ -368,12 +368,84 @@ public class HttpRequestParser {
         final int max = 8192;
         boolean truncated = body.length() > max;
         String snippet = truncated ? body.substring(0, max) : body;
-        snippet = snippet.replaceAll(
-            "(?s)(\"(?:descriptor|image|faceToken|password)\"\\s*:\\s*)"
-                + "(\"(?:\\\\.|[^\"\\\\])*\"|\\[[^\\]]*\\])",
-            "$1\"<redacted>\"");
+
+        // Không dùng regex có nhóm lặp lồng nhau trên body dài: các chuỗi
+        // base64/descriptor có thể làm regex đệ quy quá sâu (StackOverflowError).
+        for (String key : new String[]{"descriptor", "image", "faceToken", "password"}) {
+            snippet = redactJsonField(snippet, key);
+        }
         if (truncated) snippet += "...[truncated]";
         return snippet;
+    }
+
+    /** Che value của một field JSON bằng phép quét tuyến tính, an toàn với body dài. */
+    private static String redactJsonField(String text, String key) {
+        String needle = "\"" + key + "\"";
+        int searchFrom = 0;
+        while (true) {
+            int keyAt = text.indexOf(needle, searchFrom);
+            if (keyAt < 0) return text;
+            int colon = text.indexOf(':', keyAt + needle.length());
+            if (colon < 0) return text;
+
+            int valueAt = colon + 1;
+            while (valueAt < text.length() && Character.isWhitespace(text.charAt(valueAt))) {
+                valueAt++;
+            }
+            int valueEnd = findJsonValueEnd(text, valueAt);
+            if (valueEnd <= valueAt) {
+                searchFrom = Math.min(text.length(), valueAt + 1);
+                continue;
+            }
+
+            String replacement = "\"<redacted>\"";
+            text = text.substring(0, valueAt) + replacement + text.substring(valueEnd);
+            searchFrom = valueAt + replacement.length();
+        }
+    }
+
+    private static int findJsonValueEnd(String text, int start) {
+        if (start >= text.length()) return start;
+        char first = text.charAt(start);
+
+        if (first == '"') {
+            boolean escaped = false;
+            for (int i = start + 1; i < text.length(); i++) {
+                char c = text.charAt(i);
+                if (escaped) {
+                    escaped = false;
+                } else if (c == '\\') {
+                    escaped = true;
+                } else if (c == '"') {
+                    return i + 1;
+                }
+            }
+            return text.length();
+        }
+
+        if (first == '[') {
+            int depth = 0;
+            boolean inString = false;
+            boolean escaped = false;
+            for (int i = start; i < text.length(); i++) {
+                char c = text.charAt(i);
+                if (inString) {
+                    if (escaped) escaped = false;
+                    else if (c == '\\') escaped = true;
+                    else if (c == '"') inString = false;
+                } else if (c == '"') {
+                    inString = true;
+                } else if (c == '[') {
+                    depth++;
+                } else if (c == ']') {
+                    depth--;
+                    if (depth == 0) return i + 1;
+                }
+            }
+            return text.length();
+        }
+
+        return start;
     }
 
     /** Địa chỉ IP của client (do ClientHandler gắn sau khi parse). */

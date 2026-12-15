@@ -691,10 +691,18 @@ erDiagram
 | Method | Endpoint | Mô tả | Auth |
 |---|---|---|---|
 | `GET` | `/api/attendance/today` (alias `/api/today`) | Trạng thái hôm nay | ✅ |
-| `POST` | `/api/checkin` | Check-in + `faceToken`, `lat`, `lng`, `note` | ✅ |
-| `POST` | `/api/checkout` | Check-out + `faceToken` | ✅ |
+| `POST` | `/api/checkin` | Check-in + `faceToken` (FaceID) **hoặc** `password` (dự phòng), `lat`, `lng`, `note` | ✅ |
+| `POST` | `/api/checkout` | Check-out + `faceToken` (FaceID) **hoặc** `password` (dự phòng) | ✅ |
 | `GET` | `/api/history` | Lịch sử, lọc `from`, `to`, `user`, `page`, `limit` | ✅ |
 | `GET` | `/api/export/csv` | Xuất CSV | ✅ |
+
+> **Hai phương thức chấm công:** FaceID là phương thức chính (camera + blink liveness + `faceToken` dùng một lần). Khi camera/FaceID không khả dụng, client có thể gửi mật khẩu đăng nhập để server tự xác minh bằng `UserDAO`:
+>
+> ```json
+> {"password":"12345678","lat":10.7769,"lng":106.7009,"note":"Camera khong mo duoc"}
+> ```
+>
+> Server không tin cờ `faceVerified` do client gửi. Với FaceID, response có `"authMethod":"FACEID"` và DB ghi `checkin_face_verified=1`/`checkout_face_verified=1`. Với mật khẩu dự phòng, response có `"authMethod":"PASSWORD"`, DB ghi `..._face_verified=0`, và ghi chú có marker `Xac thuc bang mat khau du phong`. Cả hai đường đều ghi audit log.
 
 ### 6.3. FaceID
 
@@ -973,7 +981,9 @@ Web client được phục vụ bởi chính server Java — **không cần Apac
 
 > Mật khẩu demo `12345678` đã được băm **PBKDF2-HMAC-SHA256** (`pbkdf2_sha256$iterations$salt$hash`) trong `database/chamcong_db.sql`; không còn plaintext. Nếu database cũ còn plaintext, lần đăng nhập đầu tiên sẽ tự nâng cấp hash. Session token có **TTL 12 giờ**.
 
-> **FaceID trên LAN:** `getUserMedia()` chỉ hoạt động trong **secure context** (`localhost` hoặc HTTPS). Nếu mở `http://192.168.x.x:2020/`, một số trình duyệt sẽ chặn camera. Khi demo LAN, dùng `localhost` trên máy server hoặc cấu hình HTTPS/reverse proxy.
+> **FaceID trên LAN:** `getUserMedia()` chỉ hoạt động trong **secure context** (`localhost` hoặc HTTPS). Nếu mở `http://192.168.x.x:2020/`, một số trình duyệt sẽ chặn camera. Khi demo LAN, dùng `localhost` trên máy server hoặc cấu hình HTTPS/reverse proxy. Nếu camera vẫn không mở, dùng nút **“Chấm công bằng mật khẩu (dự phòng)”** trên trang Chấm công — server sẽ xác minh mật khẩu thay vì FaceID.
+
+> **Desktop Client:** nếu server chạy cùng máy, Desktop tự dùng `http://localhost:2020` cho trang quét FaceID (kể cả khi `chamcong.server.host=192.168.x.x`), vì `localhost` là secure context. Khi server ở máy khác, cần HTTPS hoặc dùng mật khẩu dự phòng.
 
 ### 7.8. Demo 2 máy LAN
 
@@ -1013,7 +1023,7 @@ taskkill /PID <PID> /F
 | `Unknown database 'chamcong_db'` | Chưa import SQL | Chạy lại bước [7.3](#import-db) |
 | `Address already in use: bind` | Đã có server khác dùng cổng 2020 | `netstat -ano \| findstr :2020` rồi `taskkill /PID <PID> /F` |
 | Mở trang web bị `404` | Sai thư mục làm việc | Chạy lệnh tại thư mục gốc project, hoặc đặt `-Dchamcong.web.dir=...` |
-| Camera FaceID không mở | Trang chạy HTTP LAN, không phải secure context | Dùng `http://localhost:2020/` hoặc cấu hình HTTPS |
+| Camera FaceID không mở | Trang chạy HTTP LAN, không phải secure context | Dùng `http://localhost:2020/`, cấu hình HTTPS, hoặc chọn **Chấm công bằng mật khẩu (dự phòng)** |
 | Đăng nhập sai dù đúng tài khoản | DB chưa có dữ liệu mẫu | Import lại `database/chamcong_db.sql` |
 | `UnsupportedClassVersionError` | `bin/` contains classes built by a newer JDK (class 69 requires Java 25; class 65 requires Java 21) | Delete `bin/`, use a matching JDK, and rebuild with section 7.5; check `java -version` and `javac -version` |
 
@@ -1069,6 +1079,7 @@ Kỳ vọng: `RESULT: 47 / 47 passed`.
 - **Server Dashboard → Live Log:** log từng bước `[TCP] Accepted`, `[HTTP] Parsing Request`, `[REQUEST] ... -> status`.
 - **Server Dashboard → Live JSON:** raw JSON response body.
 - **Header `X-Request-Trace`:** request thô đã che token, gắn cho check-in/check-out.
+- **Fallback mật khẩu:** response check-in/out trả `authMethod=PASSWORD`; bản ghi `chamcong` có `..._face_verified=0` và note marker `Xac thuc bang mat khau du phong`.
 - Chi tiết ma trận tuân thủ: [`docs/HTTP_AUDIT.md`](docs/HTTP_AUDIT.md).
 
 ---
