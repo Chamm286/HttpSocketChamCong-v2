@@ -391,32 +391,47 @@ public class ClientApp extends Application {
         dialog.initOwner(primaryStage);
         dialog.setTitle("Đăng ký tài khoản");
 
-        VBox root = new VBox(16);
-        root.setPadding(new Insets(30));
+        VBox root = new VBox(12);
+        root.setPadding(new Insets(26, 30, 24, 30));
         root.setStyle("-fx-background-color: " + C_CARD + ";");
 
         Label title = new Label("ĐĂNG KÝ TÀI KHOẢN MỚI");
         title.setFont(Font.font("Segoe UI", FontWeight.BOLD, 18));
         title.setTextFill(Color.web(C_TEXT));
 
-        TextField regUser = new TextField();
-        regUser.setPromptText("Tên đăng nhập");
-        regUser.setPrefHeight(44);
-        regUser.setStyle(INPUT_STYLE);
+        Label sub = new Label("Tài khoản mới có vai trò Nhân viên (EMPLOYEE)");
+        sub.setFont(Font.font("Segoe UI", 11.5));
+        sub.setTextFill(Color.web(C_MUTED));
 
-        PasswordField regPass = new PasswordField();
-        regPass.setPromptText("Mật khẩu");
-        regPass.setPrefHeight(44);
-        regPass.setStyle(INPUT_STYLE);
+        TextField regUser = new TextField();
+        regUser.setPromptText("Tên đăng nhập (3-32 ký tự)");
+        regUser.setPrefHeight(42);
+        regUser.setStyle(INPUT_STYLE);
 
         TextField regName = new TextField();
         regName.setPromptText("Họ và tên");
-        regName.setPrefHeight(44);
+        regName.setPrefHeight(42);
         regName.setStyle(INPUT_STYLE);
+
+        TextField regEmail = new TextField();
+        regEmail.setPromptText("Email");
+        regEmail.setPrefHeight(42);
+        regEmail.setStyle(INPUT_STYLE);
+
+        PasswordField regPass = new PasswordField();
+        regPass.setPromptText("Mật khẩu (tối thiểu 6 ký tự)");
+        regPass.setPrefHeight(42);
+        regPass.setStyle(INPUT_STYLE);
+
+        PasswordField regConfirm = new PasswordField();
+        regConfirm.setPromptText("Xác nhận mật khẩu");
+        regConfirm.setPrefHeight(42);
+        regConfirm.setStyle(INPUT_STYLE);
 
         Label errLbl = new Label("");
         errLbl.setTextFill(Color.web(C_RED));
         errLbl.setWrapText(true);
+        errLbl.setMinHeight(34);
 
         Button submit = new Button("ĐĂNG KÝ");
         submit.setPrefHeight(46);
@@ -424,29 +439,74 @@ public class ClientApp extends Application {
         submit.setFont(Font.font("Segoe UI", FontWeight.BOLD, 13));
         submit.setStyle("-fx-background-color: " + C_ACCENT + "; -fx-text-fill: white; -fx-background-radius: 8; -fx-cursor: hand;");
 
+        Button cancel = new Button("HỦY");
+        cancel.setPrefHeight(36);
+        cancel.setMaxWidth(Double.MAX_VALUE);
+        cancel.setFont(Font.font("Segoe UI", FontWeight.BOLD, 11.5));
+        cancel.setStyle("-fx-background-color: transparent; -fx-text-fill: " + C_MUTED + "; -fx-cursor: hand;");
+        cancel.setOnAction(e -> dialog.close());
+
         submit.setOnAction(e -> {
             String u = regUser.getText().trim();
-            String p = regPass.getText().trim();
             String n = regName.getText().trim();
+            String email = regEmail.getText().trim();
+            String p = regPass.getText();
+            String confirm = regConfirm.getText();
 
-            if (u.isEmpty() || p.isEmpty() || n.isEmpty()) {
+            if (!u.matches("[A-Za-z0-9_.-]{3,32}")) {
                 errLbl.setTextFill(Color.web(C_RED));
-                errLbl.setText("Vui lòng nhập đầy đủ");
+                errLbl.setText("Tên đăng nhập phải 3-32 ký tự: chữ, số, dấu chấm, gạch dưới hoặc gạch ngang.");
+                return;
+            }
+            if (n.isEmpty()) {
+                errLbl.setTextFill(Color.web(C_RED));
+                errLbl.setText("Vui lòng nhập họ và tên.");
+                return;
+            }
+            if (!email.matches("^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$")) {
+                errLbl.setTextFill(Color.web(C_RED));
+                errLbl.setText("Email không đúng định dạng.");
+                return;
+            }
+            if (p.length() < 6) {
+                errLbl.setTextFill(Color.web(C_RED));
+                errLbl.setText("Mật khẩu phải có ít nhất 6 ký tự.");
+                return;
+            }
+            if (!p.equals(confirm)) {
+                errLbl.setTextFill(Color.web(C_RED));
+                errLbl.setText("Mật khẩu xác nhận không khớp.");
                 return;
             }
 
+            submit.setDisable(true);
+            errLbl.setTextFill(Color.web(C_MUTED));
+            errLbl.setText("Đang gửi POST /api/register tới server...");
+
             new Thread(() -> {
                 try {
-                    String body = "{\"username\":\"" + u + "\",\"password\":\"" + p + "\",\"fullName\":\"" + n + "\"}";
+                    String body = "{\"username\":\"" + JsonUtil.escape(u)
+                        + "\",\"password\":\"" + JsonUtil.escape(p)
+                        + "\",\"fullName\":\"" + JsonUtil.escape(n)
+                        + "\",\"email\":\"" + JsonUtil.escape(email) + "\"}";
                     String res = http.post("/api/register", body);
-                    String msg = JsonUtil.getString(res, "msg");
+                    String msg = JsonUtil.getString(res, "message");
+                    if (msg == null) msg = JsonUtil.getString(res, "msg");
                     String err = JsonUtil.getString(res, "error");
+                    final String successMsg = msg;
                     Platform.runLater(() -> {
-                        if (msg != null) {
+                        submit.setDisable(false);
+                        if (successMsg != null) {
+                            if (userField != null) userField.setText(u);
+                            if (passField != null) passField.clear();
+                            if (loginError != null) {
+                                loginError.setTextFill(Color.web(C_GREEN));
+                                loginError.setText("✅ " + successMsg + " — Hãy đăng nhập bằng tài khoản mới.");
+                            }
                             errLbl.setTextFill(Color.web(C_GREEN));
-                            errLbl.setText("✅ " + msg + " — Hãy đăng nhập!");
+                            errLbl.setText("✅ " + successMsg + " — Hãy đăng nhập!");
                             new Thread(() -> {
-                                try { Thread.sleep(1500); } catch (Exception ex) {}
+                                try { Thread.sleep(1200); } catch (Exception ex) {}
                                 Platform.runLater(dialog::close);
                             }).start();
                         } else {
@@ -455,15 +515,21 @@ public class ClientApp extends Application {
                         }
                     });
                 } catch (Exception ex) {
-                    Platform.runLater(() -> errLbl.setText("❌ Lỗi: " + ex.getMessage()));
+                    Platform.runLater(() -> {
+                        submit.setDisable(false);
+                        errLbl.setTextFill(Color.web(C_RED));
+                        errLbl.setText("❌ Không kết nối được server: " + ex.getMessage());
+                    });
                 }
             }).start();
         });
 
-        root.getChildren().addAll(title, regUser, regPass, regName, submit, errLbl);
+        root.getChildren().addAll(title, sub, regUser, regName, regEmail,
+            regPass, regConfirm, submit, cancel, errLbl);
 
-        Scene scene = new Scene(root, 400, 420);
-        scene.getStylesheets().add("data:text/css," + java.net.URLEncoder.encode(getGlobalCss(), java.nio.charset.StandardCharsets.UTF_8));
+        Scene scene = new Scene(root, 430, 590);
+        scene.getStylesheets().add("data:text/css," +
+            java.net.URLEncoder.encode(getGlobalCss(), java.nio.charset.StandardCharsets.UTF_8));
         dialog.setScene(scene);
         dialog.show();
     }
@@ -2635,7 +2701,7 @@ public class ClientApp extends Application {
         nField.setStyle(INPUT_STYLE);
 
         ComboBox<String> roleBox = new ComboBox<>();
-        roleBox.getItems().addAll("USER", "ADMIN");
+        roleBox.getItems().addAll("USER", "EMPLOYEE", "ADMIN");
         roleBox.setValue("USER");
         roleBox.setMaxWidth(Double.MAX_VALUE);
         roleBox.setStyle(COMBO_BOX_STYLE);
@@ -2699,7 +2765,7 @@ public class ClientApp extends Application {
         nField.setStyle(INPUT_STYLE);
 
         ComboBox<String> roleBox = new ComboBox<>();
-        roleBox.getItems().addAll("USER", "ADMIN");
+        roleBox.getItems().addAll("USER", "EMPLOYEE", "ADMIN");
         roleBox.setValue(row.role);
         roleBox.setMaxWidth(Double.MAX_VALUE);
         roleBox.setStyle(COMBO_BOX_STYLE);

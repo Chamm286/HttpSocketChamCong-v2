@@ -18,6 +18,7 @@ public class NoteController {
         User u = SessionManager.getUser(token);
         if (u == null)
             return new HttpResponseBuilder().status(401)
+                .header("WWW-Authenticate", "Bearer")
                 .json("{\"error\":\"Chua dang nhap\"}");
 
         String date = JsonUtil.getString(req.getBody(), "noteDate");
@@ -45,6 +46,7 @@ public class NoteController {
         User u = SessionManager.getUser(token);
         if (u == null)
             return new HttpResponseBuilder().status(401)
+                .header("WWW-Authenticate", "Bearer")
                 .json("{\"error\":\"Chua dang nhap\"}");
 
         List<WorkNote> list = WorkNoteDAO.findByUser(u.getUsername());
@@ -56,6 +58,7 @@ public class NoteController {
         User u = SessionManager.getUser(token);
         if (u == null)
             return new HttpResponseBuilder().status(401)
+                .header("WWW-Authenticate", "Bearer")
                 .json("{\"error\":\"Chua dang nhap\"}");
 
         String today = java.time.LocalDate.now().toString();
@@ -71,7 +74,11 @@ public class NoteController {
     public HttpResponseBuilder listAll(HttpRequestParser req) {
         String token = req.getBearerToken();
         User u = SessionManager.getUser(token);
-        if (u == null || !"ADMIN".equals(u.getRole()))
+        if (u == null)
+            return new HttpResponseBuilder().status(401)
+                .header("WWW-Authenticate", "Bearer")
+                .json("{\"error\":\"Chua dang nhap\"}");
+        if (!"ADMIN".equals(u.getRole()))
             return new HttpResponseBuilder().status(403)
                 .json("{\"error\":\"Khong co quyen\"}");
 
@@ -84,6 +91,7 @@ public class NoteController {
         User u = SessionManager.getUser(token);
         if (u == null)
             return new HttpResponseBuilder().status(401)
+                .header("WWW-Authenticate", "Bearer")
                 .json("{\"error\":\"Chua dang nhap\"}");
 
         int id;

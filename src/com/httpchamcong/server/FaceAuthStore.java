@@ -1,8 +1,8 @@
 package com.httpchamcong.server;
 
-import java.util.Map;
+import com.httpchamcong.dao.FaceAuthDAO;
+
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Kho challenge / token một lần cho FaceID.
@@ -12,12 +12,19 @@ import java.util.concurrent.ConcurrentHashMap;
  *  2. Client quét camera, gửi descriptor + liveness + challenge.
  *  3. Server xác thực và cấp faceToken dùng một lần.
  *  4. /api/checkin hoặc /api/checkout tiêu thụ faceToken, không tin cờ faceVerified từ client.
+ *
+ * Toàn bộ challenge / token / desktop session được lưu trong MySQL qua
+ * FaceAuthDAO. API public giữ nguyên để không phải sửa các controller cũ.
  */
 public class FaceAuthStore {
 
     public static final long TTL_MS = 120_000;
+    public static final int TTL_SECONDS = (int) (TTL_MS / 1000);
     public static final double LIVENESS_MIN = 0.60;
     public static final double DETECTION_MIN = 0.50;
+
+    // Không có static initializer truy vấn DB: bảng FaceID được FaceAuthDAO.ensureSchema()
+    // bảo đảm lazily khi có request FaceID đầu tiên — tức là chỉ sau khi server đã BẬT.
 
     public static class Challenge {
         public final String id;
@@ -25,11 +32,15 @@ public class FaceAuthStore {
         public final String action;
         public final long createdAt;
 
-        Challenge(String id, String username, String action) {
+        public Challenge(String id, String username, String action) {
+            this(id, username, action, System.currentTimeMillis());
+        }
+
+        public Challenge(String id, String username, String action, long createdAt) {
             this.id = id;
             this.username = username;
             this.action = action;
-            this.createdAt = System.currentTimeMillis();
+            this.createdAt = createdAt;
         }
     }
 
@@ -41,13 +52,18 @@ public class FaceAuthStore {
         public final String image;
         public final long createdAt;
 
-        Proof(String username, String action, double score, double liveness, String image) {
+        public Proof(String username, String action, double score, double liveness, String image) {
+            this(username, action, score, liveness, image, System.currentTimeMillis());
+        }
+
+        public Proof(String username, String action, double score, double liveness,
+                     String image, long createdAt) {
             this.username = username;
             this.action = action;
             this.score = score;
             this.liveness = liveness;
             this.image = image == null ? "" : image;
-            this.createdAt = System.currentTimeMillis();
+            this.createdAt = createdAt;
         }
     }
 
@@ -63,103 +79,116 @@ public class FaceAuthStore {
         public volatile double distance = 1;
         public volatile String faceToken = null;
 
-        DesktopSession(String id, String username, String action, String challengeId) {
+        public DesktopSession(String id, String username, String action, String challengeId) {
+            this(id, username, action, challengeId, System.currentTimeMillis());
+        }
+
+        public DesktopSession(String id, String username, String action,
+                              String challengeId, long createdAt) {
             this.id = id;
             this.username = username;
             this.action = action;
             this.challengeId = challengeId;
-            this.createdAt = System.currentTimeMillis();
+            this.createdAt = createdAt;
         }
     }
 
-    private static final Map<String, Challenge> challenges = new ConcurrentHashMap<>();
-    private static final Map<String, Proof> tokens = new ConcurrentHashMap<>();
-    private static final Map<String, DesktopSession> desktopSessions = new ConcurrentHashMap<>();
-
-    private static boolean expired(long createdAt) {
-        return System.currentTimeMillis() - createdAt > TTL_MS;
-    }
-
-    private static void evictExpired() {
-        challenges.entrySet().removeIf(e -> expired(e.getValue().createdAt));
-        tokens.entrySet().removeIf(e -> expired(e.getValue().createdAt));
-        desktopSessions.entrySet().removeIf(e -> expired(e.getValue().createdAt));
-    }
-
+    // ============================================================
+    // CHALLENGE
+    // ============================================================
     public static Challenge createChallenge(String username, String action) {
-        evictExpired();
+        return createChallenge(username, action, null, null);
+    }
+
+    public static Challenge createChallenge(String username, String action,
+                                            String clientIp, String userAgent) {
         String id = UUID.randomUUID().toString();
-        Challenge challenge = new Challenge(id, username, action);
-        challenges.put(id, challenge);
-        return challenge;
+        boolean saved = FaceAuthDAO.createChallenge(
+            id, username, action, TTL_SECONDS, clientIp, userAgent);
+        if (!saved) return null;
+        return new Challenge(id, username, action);
     }
 
     public static Challenge consumeChallenge(String id, String username, String action) {
-        evictExpired();
         if (id == null) return null;
-        Challenge challenge = challenges.remove(id);
-        if (challenge == null || expired(challenge.createdAt)) return null;
-        if (!challenge.username.equals(username)) return null;
-        if (action != null && !challenge.action.equals(action)) return null;
-        return challenge;
+        FaceAuthDAO.ChallengeRow row = FaceAuthDAO.consumeChallenge(id, username, action);
+        if (row == null) return null;
+        return new Challenge(row.id, row.username, row.action, row.createdAt);
     }
 
-    /** Trả về token id và lưu Proof tương ứng. */
+    // ============================================================
+    // TOKEN
+    // ============================================================
+    /** Trả về token id và lưu Proof tương ứng xuống MySQL. */
     public static String issueFaceToken(String username, String action, double score,
                                         double liveness, String image) {
-        evictExpired();
+        return issueFaceToken(username, action, score, liveness, image, null, null);
+    }
+
+    public static String issueFaceToken(String username, String action, double score,
+                                        double liveness, String image,
+                                        String clientIp, String userAgent) {
         String token = UUID.randomUUID().toString();
-        tokens.put(token, new Proof(username, action, score, liveness, image));
-        return token;
+        boolean saved = FaceAuthDAO.createToken(
+            token, username, action, score, liveness, image,
+            TTL_SECONDS, clientIp, userAgent);
+        return saved ? token : null;
     }
 
     public static Proof consumeToken(String username, String action, String token) {
-        evictExpired();
         if (token == null || token.isBlank()) return null;
-        Proof proof = tokens.remove(token);
-        if (proof == null || expired(proof.createdAt)) return null;
-        if (!proof.username.equals(username)) return null;
-        if (action != null && !proof.action.equals(action)) return null;
-        return proof;
+        FaceAuthDAO.TokenRow row = FaceAuthDAO.consumeToken(token, username, action);
+        if (row == null) return null;
+        return new Proof(row.username, row.action, row.score, row.liveness,
+            row.image, row.createdAt);
     }
 
+    // ============================================================
+    // DESKTOP SESSION
+    // ============================================================
     public static DesktopSession createDesktopSession(String username, String action) {
-        evictExpired();
-        Challenge challenge = createChallenge(username, action);
+        return createDesktopSession(username, action, null, null);
+    }
+
+    public static DesktopSession createDesktopSession(String username, String action,
+                                                      String clientIp, String userAgent) {
+        Challenge challenge = createChallenge(username, action, clientIp, userAgent);
+        if (challenge == null) return null;
+
         String id = UUID.randomUUID().toString();
-        DesktopSession session = new DesktopSession(id, username, action, challenge.id);
-        desktopSessions.put(id, session);
-        return session;
+        boolean saved = FaceAuthDAO.createSession(
+            id, username, action, challenge.id, TTL_SECONDS, clientIp, userAgent);
+        if (!saved) return null;
+        return new DesktopSession(id, username, action, challenge.id);
     }
 
     public static DesktopSession getDesktopSession(String id) {
-        evictExpired();
         if (id == null) return null;
-        DesktopSession session = desktopSessions.get(id);
-        if (session == null || expired(session.createdAt)) return null;
+        FaceAuthDAO.SessionRow row = FaceAuthDAO.getSession(id);
+        if (row == null) return null;
+        DesktopSession session = new DesktopSession(
+            row.id, row.username, row.action, row.challengeId, row.createdAt);
+        session.status = row.status;
+        session.message = row.message;
+        session.score = row.score;
+        session.distance = row.distance;
+        session.faceToken = row.faceToken;
         return session;
     }
 
-    public static void errorDesktopSession(String id, String message) {
+    public static boolean errorDesktopSession(String id, String message) {
         DesktopSession session = getDesktopSession(id);
-        if (session == null) return;
-        session.status = "ERROR";
-        session.message = message == null ? "FaceID that bai" : message;
+        if (session == null) return false;
+        return FaceAuthDAO.errorSession(
+            id, message == null ? "FaceID that bai" : message);
     }
 
-    public static void completeDesktopSession(String id, String faceToken, double score,
-                                              double distance, String message) {
-        DesktopSession session = getDesktopSession(id);
-        if (session == null) return;
-        session.score = score;
-        session.distance = distance;
+    public static boolean completeDesktopSession(String id, String faceToken, double score,
+                                                 double distance, String message) {
+        if (id == null) return false;
         if (faceToken == null || faceToken.isBlank()) {
-            session.status = "ERROR";
-            session.message = "FaceID khong tao duoc token";
-            return;
+            return FaceAuthDAO.errorSession(id, "FaceID khong tao duoc token");
         }
-        session.status = "DONE";
-        session.faceToken = faceToken;
-        session.message = message == null ? "" : message;
+        return FaceAuthDAO.completeSession(id, faceToken, score, distance, message);
     }
 }

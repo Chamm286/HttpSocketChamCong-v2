@@ -28,6 +28,8 @@ public class ServerApp extends Application {
     private final HttpSocketServer server = new HttpSocketServer();
 
     private Label statusBadge;
+    private Label dbStatusLabel;
+    private Label connectionLabel;
     private Label activeClientsVal;
     private Label totalClientsVal;
     private Label totalRequestsVal;
@@ -172,7 +174,7 @@ public class ServerApp extends Application {
         serverIpLabel.setTextFill(Color.web(C_ACCENT));
         serverIpLabel.setStyle("-fx-background-color: #edf5f9; -fx-background-radius: 20; -fx-padding: 8 16 8 16; -fx-border-color: #b9d5e2; -fx-border-radius: 20; -fx-border-width: 1;");
 
-        statusBadge = new Label("  STOPPED");
+        statusBadge = new Label("  SERVER: OFF");
         FontIcon stopIcon = new FontIcon(FontAwesomeSolid.STOP_CIRCLE);
         stopIcon.setIconSize(13);
         stopIcon.setIconColor(Color.web(C_RED));
@@ -181,7 +183,12 @@ public class ServerApp extends Application {
         statusBadge.setTextFill(Color.web(C_RED));
         statusBadge.setStyle("-fx-background-color: #fef2f2; -fx-background-radius: 20; -fx-padding: 8 18 8 18; -fx-border-color: #fecaca; -fx-border-radius: 20; -fx-border-width: 1;");
 
-        header.getChildren().addAll(logoBox, sp, openWebBtn, openAdminBtn, themeToggleBtn, serverIpLabel, statusBadge);
+        dbStatusLabel = new Label("DB: Disconnected");
+        dbStatusLabel.setFont(Font.font("Consolas", FontWeight.BOLD, 11));
+        dbStatusLabel.setTextFill(Color.web(C_RED));
+        dbStatusLabel.setStyle("-fx-background-color: #fef2f2; -fx-background-radius: 20; -fx-padding: 8 14 8 14; -fx-border-color: #fecaca; -fx-border-radius: 20; -fx-border-width: 1;");
+
+        header.getChildren().addAll(logoBox, sp, openWebBtn, openAdminBtn, themeToggleBtn, serverIpLabel, dbStatusLabel, statusBadge);
 
         // ============ LEFT PANEL ============
         VBox leftPanel = new VBox(18);
@@ -204,7 +211,7 @@ public class ServerApp extends Application {
         ctrlTitle.setTextFill(Color.web(C_TEXT));
         ctrlHeader.getChildren().add(ctrlTitle);
 
-        startBtn = new Button("  START SERVER");
+        startBtn = new Button("  BẬT SERVER");
         FontIcon playIcn = new FontIcon(FontAwesomeSolid.PLAY);
         playIcn.setIconSize(14);
         playIcn.setIconColor(Color.WHITE);
@@ -215,7 +222,7 @@ public class ServerApp extends Application {
         startBtn.setStyle("-fx-background-color: " + C_GREEN + "; -fx-text-fill: white; -fx-background-radius: 10; -fx-cursor: hand; -fx-effect: dropshadow(gaussian, rgba(22,163,74,0.4), 12, 0, 0, 4);");
         startBtn.setOnAction(e -> startServer());
 
-        stopBtn = new Button("  STOP SERVER");
+        stopBtn = new Button("  TẮT SERVER");
         FontIcon stopIcn = new FontIcon(FontAwesomeSolid.STOP);
         stopIcn.setIconSize(14);
         stopIcn.setIconColor(Color.web(C_MUTED));
@@ -237,7 +244,12 @@ public class ServerApp extends Application {
         portLbl.setTextFill(Color.web(C_MUTED));
         portInfo.getChildren().addAll(infoIcn, portLbl);
 
-        controlCard.getChildren().addAll(ctrlHeader, startBtn, stopBtn, portInfo);
+        connectionLabel = new Label("Clients: 0");
+        connectionLabel.setFont(Font.font("Consolas", FontWeight.BOLD, 11));
+        connectionLabel.setTextFill(Color.web(C_ACCENT));
+        connectionLabel.setStyle("-fx-background-color: #edf5f9; -fx-background-radius: 8; -fx-padding: 6 10 6 10;");
+
+        controlCard.getChildren().addAll(ctrlHeader, startBtn, stopBtn, portInfo, connectionLabel);
 
         VBox statsCard = new VBox(14);
         statsCard.setPadding(new Insets(22));
@@ -386,13 +398,17 @@ public class ServerApp extends Application {
         stage.setScene(scene);
         stage.show();
 
-        log("=== Server Dashboard sẵn sàng ===");
-        log("Bấm 'START SERVER' để khởi động.");
+        // Đóng cửa sổ server = tắt server an toàn (đóng ServerSocket + DB).
+        stage.setOnCloseRequest(e -> {
+            try {
+                server.stop();
+            } finally {
+                Platform.exit();
+            }
+        });
 
-        // Cho phép chạy full project bằng run.bat: ServerApp --autostart
-        if (getParameters().getRaw().contains("--autostart")) {
-            Platform.runLater(this::startServer);
-        }
+        log("=== Server Dashboard sẵn sàng ===");
+        log("Server đang OFF. Bấm 'BẬT SERVER' để mở ServerSocket TCP + kết nối MySQL.");
     }
 
     private String getGlobalCss() {
@@ -1586,45 +1602,87 @@ public class ServerApp extends Application {
     }
 
     private void startServer() {
+        if (server.isRunning()) return;
+        startBtn.setDisable(true);
+        log("⏳ Đang kết nối MySQL và mở ServerSocket TCP...");
+
         new Thread(() -> {
             try {
+                // HttpSocketServer.start(): DBConnection.initialize() -> ServerSocket.bind()
                 server.start();
                 Platform.runLater(() -> {
-                    statusBadge.setText("  RUNNING");
-                    FontIcon runIcon = new FontIcon(FontAwesomeSolid.CHECK_CIRCLE);
-                    runIcon.setIconSize(13);
-                    runIcon.setIconColor(Color.web(C_GREEN));
-                    statusBadge.setGraphic(runIcon);
-                    statusBadge.setTextFill(Color.web(C_GREEN));
-                    statusBadge.setStyle("-fx-background-color: #d1fae5; -fx-background-radius: 20; -fx-padding: 8 18 8 18; -fx-border-color: #6ee7b7; -fx-border-radius: 20; -fx-border-width: 1;");
-
-                    startBtn.setDisable(true);
-                    startBtn.setStyle("-fx-background-color: " + C_CARD2 + "; -fx-text-fill: " + C_MUTED + "; -fx-background-radius: 10; -fx-cursor: not-allowed; -fx-border-color: " + C_BORDER + "; -fx-border-radius: 10; -fx-border-width: 1;");
-
-                    stopBtn.setDisable(false);
-                    stopBtn.setStyle("-fx-background-color: " + C_RED + "; -fx-text-fill: white; -fx-background-radius: 10; -fx-cursor: hand; -fx-effect: dropshadow(gaussian, rgba(185,28,28,0.35), 12, 0, 0, 4);");
+                    setServerUi(true);
+                    setDbStatus(true);
+                    log("✅ Server đang ON — lắng nghe cổng " + HttpSocketServer.PORT);
                 });
             } catch (Exception e) {
-                Platform.runLater(() -> log("❌ Lỗi start: " + e.getMessage()));
+                Platform.runLater(() -> {
+                    setServerUi(false);
+                    setDbStatus(false);
+                    log("❌ Không thể bật server: " + e.getMessage());
+                    log("   Kiểm tra MySQL đã chạy và đã import database/chamcong_db.sql chưa.");
+                });
             }
-        }).start();
+        }, "ServerStart").start();
     }
 
     private void stopServer() {
-        server.stop();
-        statusBadge.setText("  STOPPED");
-        FontIcon stopIcon = new FontIcon(FontAwesomeSolid.STOP_CIRCLE);
-        stopIcon.setIconSize(13);
-        stopIcon.setIconColor(Color.web(C_RED));
-        statusBadge.setGraphic(stopIcon);
-        statusBadge.setTextFill(Color.web(C_RED));
-        statusBadge.setStyle("-fx-background-color: #fef2f2; -fx-background-radius: 20; -fx-padding: 8 18 8 18; -fx-border-color: #fecaca; -fx-border-radius: 20; -fx-border-width: 1;");
-
-        startBtn.setDisable(false);
-        startBtn.setStyle("-fx-background-color: " + C_GREEN + "; -fx-text-fill: white; -fx-background-radius: 10; -fx-cursor: hand; -fx-effect: dropshadow(gaussian, rgba(22,163,74,0.4), 12, 0, 0, 4);");
-
+        if (!server.isRunning()) return;
         stopBtn.setDisable(true);
-        stopBtn.setStyle("-fx-background-color: " + C_CARD2 + "; -fx-text-fill: " + C_MUTED + "; -fx-background-radius: 10; -fx-cursor: not-allowed; -fx-border-color: " + C_BORDER + "; -fx-border-radius: 10; -fx-border-width: 1;");
+        log("⏳ Đang tắt server, đóng kết nối TCP và MySQL...");
+
+        new Thread(() -> {
+            server.stop();
+            Platform.runLater(() -> {
+                setServerUi(false);
+                setDbStatus(false);
+                log("✅ Server đã OFF — client gọi vào sẽ nhận Connection Refused.");
+            });
+        }, "ServerStop").start();
+    }
+
+    /** Cập nhật badge Server + trạng thái 2 nút. */
+    private void setServerUi(boolean running) {
+        if (running) {
+            statusBadge.setText("  SERVER: ON - :" + HttpSocketServer.PORT);
+            FontIcon runIcon = new FontIcon(FontAwesomeSolid.CHECK_CIRCLE);
+            runIcon.setIconSize(13);
+            runIcon.setIconColor(Color.web(C_GREEN));
+            statusBadge.setGraphic(runIcon);
+            statusBadge.setTextFill(Color.web(C_GREEN));
+            statusBadge.setStyle("-fx-background-color: #d1fae5; -fx-background-radius: 20; -fx-padding: 8 18 8 18; -fx-border-color: #6ee7b7; -fx-border-radius: 20; -fx-border-width: 1;");
+
+            startBtn.setDisable(true);
+            startBtn.setStyle("-fx-background-color: " + C_CARD2 + "; -fx-text-fill: " + C_MUTED + "; -fx-background-radius: 10; -fx-cursor: not-allowed; -fx-border-color: " + C_BORDER + "; -fx-border-radius: 10; -fx-border-width: 1;");
+
+            stopBtn.setDisable(false);
+            stopBtn.setStyle("-fx-background-color: " + C_RED + "; -fx-text-fill: white; -fx-background-radius: 10; -fx-cursor: hand; -fx-effect: dropshadow(gaussian, rgba(185,28,28,0.35), 12, 0, 0, 4);");
+        } else {
+            statusBadge.setText("  SERVER: OFF");
+            FontIcon stopIcon = new FontIcon(FontAwesomeSolid.STOP_CIRCLE);
+            stopIcon.setIconSize(13);
+            stopIcon.setIconColor(Color.web(C_RED));
+            statusBadge.setGraphic(stopIcon);
+            statusBadge.setTextFill(Color.web(C_RED));
+            statusBadge.setStyle("-fx-background-color: #fef2f2; -fx-background-radius: 20; -fx-padding: 8 18 8 18; -fx-border-color: #fecaca; -fx-border-radius: 20; -fx-border-width: 1;");
+
+            startBtn.setDisable(false);
+            startBtn.setStyle("-fx-background-color: " + C_GREEN + "; -fx-text-fill: white; -fx-background-radius: 10; -fx-cursor: hand; -fx-effect: dropshadow(gaussian, rgba(22,163,74,0.4), 12, 0, 0, 4);");
+
+            stopBtn.setDisable(true);
+            stopBtn.setStyle("-fx-background-color: " + C_CARD2 + "; -fx-text-fill: " + C_MUTED + "; -fx-background-radius: 10; -fx-cursor: not-allowed; -fx-border-color: " + C_BORDER + "; -fx-border-radius: 10; -fx-border-width: 1;");
+        }
+    }
+
+    /** Cập nhật badge DB: Connected / Disconnected. */
+    private void setDbStatus(boolean connected) {
+        if (dbStatusLabel == null) return;
+        dbStatusLabel.setText(connected ? "DB: Connected" : "DB: Disconnected");
+        dbStatusLabel.setTextFill(Color.web(connected ? C_GREEN : C_RED));
+        dbStatusLabel.setStyle("-fx-background-color: " + (connected ? "#d1fae5" : "#fef2f2")
+            + "; -fx-background-radius: 20; -fx-padding: 8 14 8 14; -fx-border-color: "
+            + (connected ? "#6ee7b7" : "#fecaca")
+            + "; -fx-border-radius: 20; -fx-border-width: 1;");
     }
 
     private void startStatsTimer() {
@@ -1636,6 +1694,10 @@ public class ServerApp extends Application {
                     totalClientsVal.setText(String.valueOf(ServerStats.getTotalClients()));
                     totalRequestsVal.setText(String.valueOf(ServerStats.getTotalRequests()));
                     uptimeVal.setText(ServerStats.getUptime());
+                    if (connectionLabel != null) {
+                        connectionLabel.setText("Clients: " + ClientManager.getOnlineCount()
+                            + "  •  TCP: " + (server.isRunning() ? "LISTENING" : "OFF"));
+                    }
                 });
             }
         });

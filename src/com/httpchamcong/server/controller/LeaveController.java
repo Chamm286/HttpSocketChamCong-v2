@@ -20,6 +20,7 @@ public class LeaveController {
         User u = SessionManager.getUser(token);
         if (u == null)
             return new HttpResponseBuilder().status(401)
+                .header("WWW-Authenticate", "Bearer")
                 .json("{\"error\":\"Chua dang nhap\"}");
 
         String startDate = JsonUtil.getString(req.getBody(), "startDate");
@@ -64,6 +65,7 @@ public class LeaveController {
         User u = SessionManager.getUser(token);
         if (u == null)
             return new HttpResponseBuilder().status(401)
+                .header("WWW-Authenticate", "Bearer")
                 .json("{\"error\":\"Chua dang nhap\"}");
 
         List<LeaveRequest> list = LeaveDAO.findByUser(u.getUsername());
@@ -75,7 +77,11 @@ public class LeaveController {
     public HttpResponseBuilder all(HttpRequestParser req) {
         String token = req.getBearerToken();
         User u = SessionManager.getUser(token);
-        if (u == null || !"ADMIN".equals(u.getRole()))
+        if (u == null)
+            return new HttpResponseBuilder().status(401)
+                .header("WWW-Authenticate", "Bearer")
+                .json("{\"error\":\"Chua dang nhap\"}");
+        if (!"ADMIN".equals(u.getRole()))
             return new HttpResponseBuilder().status(403)
                 .json("{\"error\":\"Khong co quyen\"}");
 
@@ -90,6 +96,7 @@ public class LeaveController {
         User u = SessionManager.getUser(token);
         if (u == null)
             return new HttpResponseBuilder().status(401)
+                .header("WWW-Authenticate", "Bearer")
                 .json("{\"error\":\"Chua dang nhap\"}");
         if (!"ADMIN".equals(u.getRole()))
             return new HttpResponseBuilder().status(403)
@@ -125,6 +132,7 @@ public class LeaveController {
         User u = SessionManager.getUser(token);
         if (u == null)
             return new HttpResponseBuilder().status(401)
+                .header("WWW-Authenticate", "Bearer")
                 .json("{\"error\":\"Chua dang nhap\"}");
 
         int id;
@@ -152,6 +160,7 @@ public class LeaveController {
         User u = SessionManager.getUser(token);
         if (u == null)
             return new HttpResponseBuilder().status(401)
+                .header("WWW-Authenticate", "Bearer")
                 .json("{\"error\":\"Chua dang nhap\"}");
 
         int id;

@@ -12,11 +12,85 @@
   const loadingEl = $('#face-loading');
   const actionEl = $('#scan-action');
   const metaEl = $('#scan-meta');
+  const netSummary = $('#net-summary');
+  const netStorage = $('#net-storage');
+  const netSteps = $('#net-steps');
+  const netTrace = $('#net-trace');
 
   let scanner = null;
   let action = 'CHECKIN';
   let starting = false;
   let finished = false;
+  const httpLog = [];
+
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[c]));
+
+  const nowMs = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+
+  function textBytes(text) {
+    const value = String(text ?? '');
+    try { return new TextEncoder().encode(value).length; }
+    catch { return value.length; }
+  }
+
+  function decodeBase64Utf8(value) {
+    if (!value) return '';
+    try {
+      const binary = atob(value);
+      const bytes = Uint8Array.from(binary, c => c.charCodeAt(0));
+      return new TextDecoder('utf-8').decode(bytes);
+    } catch { return ''; }
+  }
+
+  function recordExchange(method, path, res, responseText, started, requestText, error) {
+    const headers = {};
+    try { res?.headers?.forEach((v, k) => { headers[k] = v; }); } catch (e) {}
+    httpLog.push({
+      method,
+      path,
+      status: res?.status || 0,
+      statusText: res?.statusText || (error ? 'TCP connection failed' : ''),
+      duration: Math.round(nowMs() - started),
+      requestBytes: textBytes(requestText),
+      responseBytes: textBytes(responseText),
+      headers,
+      trace: decodeBase64Utf8(res?.headers?.get('x-request-trace') || ''),
+      error: error || '',
+    });
+    if (httpLog.length > 40) httpLog.splice(0, httpLog.length - 40);
+    renderNetEvidence();
+  }
+
+  function renderNetEvidence() {
+    const last = httpLog[httpLog.length - 1];
+    if (netSummary) {
+      netSummary.textContent = last
+        ? `HTTP/1.1 · ${last.headers.connection || 'keep-alive'} · ${last.duration} ms`
+        : 'HTTP/1.1 over TCP · chưa có request';
+    }
+    if (netSteps) {
+      netSteps.innerHTML = httpLog.length ? httpLog.map(e => {
+        const code = e.status ? `${e.status} ${e.statusText || ''}`.trim() : 'TCP lỗi';
+        const cls = e.status >= 200 && e.status < 400 ? 'ok' : 'err';
+        return `<div class="net-step ${cls}">
+          <span class="net-method">${esc(e.method)}</span>
+          <span class="net-path">${esc(e.path)}</span>
+          <span class="net-code">${esc(code)}</span>
+          <span class="net-timing">${e.duration} ms · ${e.responseBytes} B</span>
+        </div>`;
+      }).join('') : '<div class="net-empty">Chưa có request FaceID.</div>';
+    }
+    if (netTrace) {
+      const traced = [...httpLog].reverse().find(e => e.trace);
+      netTrace.textContent = traced ? traced.trace : 'Chưa có X-Request-Trace.';
+    }
+  }
+
+  function setStorage(text) {
+    if (netStorage && text) netStorage.textContent = text;
+  }
 
   const setStatus = (text, tone = '') => {
     statusEl.textContent = text;
@@ -51,14 +125,27 @@
       return false;
     }
     metaEl.textContent = 'Session: ' + sessionId.slice(0, 8) + '…';
+    const started = nowMs();
     try {
-      const res = await fetch('/api/face/desktop/context?session=' + encodeURIComponent(sessionId), {
-        cache: 'no-store'
-      });
-      const data = await res.json().catch(() => ({}));
+      let res, text;
+      try {
+        res = await fetch('/api/face/desktop/context?session=' + encodeURIComponent(sessionId), {
+          cache: 'no-store'
+        });
+        text = await res.text();
+      } catch (err) {
+        recordExchange('GET', '/api/face/desktop/context', null, '', started, '', err.message || String(err));
+        throw err;
+      }
+      recordExchange('GET', '/api/face/desktop/context', res, text, started, '');
+      let data = {};
+      try { data = text ? JSON.parse(text) : {}; } catch (e) { data = {}; }
       if (!res.ok) throw new Error(data.error || 'Phiên FaceID không hợp lệ');
       action = data.action || 'CHECKIN';
       actionEl.textContent = action === 'CHECKOUT' ? 'CHECK-OUT' : 'CHECK-IN';
+      if (data.storage) {
+        setStorage(`Lưu trữ: ${data.storage} · ${data.persistence || 'face_sessions, face_challenges, face_tokens, face_verification_logs'}`);
+      }
       return true;
     } catch (err) {
       showError(err.message || 'Không đọc được phiên FaceID');
@@ -69,38 +156,49 @@
   async function verify(payload) {
     setProgress(91);
     setStatus('Đang gửi descriptor lên server để so khớp…');
+    const requestText = JSON.stringify({
+      session: sessionId,
+      descriptor: payload.descriptor,
+      livenessScore: payload.livenessScore,
+      detectionScore: payload.detectionScore,
+      image: payload.image
+    });
+    const started = nowMs();
+    let res, text;
     try {
-      const res = await fetch('/api/face/desktop/verify', {
+      res = await fetch('/api/face/desktop/verify', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json; charset=UTF-8' },
-        body: JSON.stringify({
-          session: sessionId,
-          descriptor: payload.descriptor,
-          livenessScore: payload.livenessScore,
-          detectionScore: payload.detectionScore,
-          image: payload.image
-        })
+        body: requestText
       });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || data.message || 'Xác thực khuôn mặt thất bại');
-
-      finished = true;
-      try { scanner?.stop(); } catch (e) {}
-      setProgress(100);
-      setStatus(
-        data.enrolled
-          ? 'Đã đăng ký khuôn mặt lần đầu. Desktop Client sẽ tự chấm công.'
-          : `FaceID hợp lệ · độ khớp ${Math.round((data.score || 0) * 100)}% · đang gửi về Desktop.`,
-        'success'
-      );
-      if (retryBtn) retryBtn.hidden = true;
-      try { scanner?.stop(); } catch (e) {}
-      setTimeout(() => {
-        try { window.close(); } catch (e) {}
-      }, 3200);
+      text = await res.text();
     } catch (err) {
-      showError(err.message || 'Server từ chối khuôn mặt');
+      recordExchange('POST', '/api/face/desktop/verify', null, '', started, requestText, err.message || String(err));
+      throw err;
     }
+    recordExchange('POST', '/api/face/desktop/verify', res, text, started, requestText);
+
+    let data = {};
+    try { data = text ? JSON.parse(text) : {}; } catch (e) { data = {}; }
+    if (!res.ok) throw new Error(data.error || data.message || 'Xác thực khuôn mặt thất bại');
+
+    finished = true;
+    try { scanner?.stop(); } catch (e) {}
+    setProgress(100);
+    setStatus(
+      data.enrolled
+        ? 'Đã đăng ký khuôn mặt lần đầu. Desktop Client sẽ tự chấm công.'
+        : `FaceID hợp lệ · độ khớp ${Math.round((data.score || 0) * 100)}% · đang gửi về Desktop.`,
+      'success'
+    );
+    if (data.storage) {
+      setStorage(`Lưu trữ: ${data.storage} · ${data.persistence || 'face_challenges, face_tokens, face_sessions, face_verification_logs'}`);
+    }
+    if (retryBtn) retryBtn.hidden = true;
+    try { scanner?.stop(); } catch (e) {}
+    setTimeout(() => {
+      try { window.close(); } catch (e) {}
+    }, 3200);
   }
 
   async function startScan() {
@@ -118,7 +216,7 @@
         onStatus: text => setStatus(text),
         onProgress: p => setProgress(p),
         onError: err => showError(err.message || String(err)),
-        onReady: payload => verify(payload)
+        onReady: payload => verify(payload).catch(err => showError(err.message || String(err)))
       });
       await scanner.start();
       if (loadingEl) loadingEl.hidden = true;

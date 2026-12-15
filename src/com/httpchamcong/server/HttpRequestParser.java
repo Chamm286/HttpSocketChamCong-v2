@@ -3,6 +3,8 @@ package com.httpchamcong.server;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.Socket;
+import java.net.SocketTimeoutException;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
@@ -46,6 +48,8 @@ public class HttpRequestParser {
     private String body = "";
     private String rawHead = "";
     private boolean keepAlive = true;
+    private String remoteAddress = "";
+    private int remotePort = -1;
 
     /** Lỗi parse có kèm HTTP status code để server trả đúng lỗi. */
     public static class HttpParseException extends IOException {
@@ -60,6 +64,19 @@ public class HttpRequestParser {
     }
 
     public static HttpRequestParser parse(InputStream in) throws IOException {
+        return parse(in, null, 0, 0);
+    }
+
+    /**
+     * Parse request, có thể áp dụng timeout riêng cho phần body.
+     *
+     * @param socket            socket đang đọc (null nếu không cần đổi timeout)
+     * @param bodyTimeoutMs     timeout đọc body (0 = giữ nguyên SO_TIMEOUT)
+     * @param restoreTimeoutMs  SO_TIMEOUT khôi phục sau khi đọc xong body
+     */
+    public static HttpRequestParser parse(InputStream in, Socket socket,
+                                          int bodyTimeoutMs,
+                                          int restoreTimeoutMs) throws IOException {
         HttpRequestParser req = new HttpRequestParser();
 
         // ============================================================
@@ -239,12 +256,30 @@ public class HttpRequestParser {
         if (contentLength > 0) {
             byte[] buf = new byte[(int) contentLength];
             int totalRead = 0;
-            while (totalRead < contentLength) {
-                int r = in.read(buf, totalRead, (int) contentLength - totalRead);
-                if (r == -1) {
-                    throw new HttpParseException(400, "Body khong day du theo Content-Length");
+            try {
+                if (socket != null && bodyTimeoutMs > 0) {
+                    socket.setSoTimeout(bodyTimeoutMs);
                 }
-                totalRead += r;
+                while (totalRead < contentLength) {
+                    int r = in.read(buf, totalRead, (int) contentLength - totalRead);
+                    if (r == -1) {
+                        throw new HttpParseException(400, "Body khong day du theo Content-Length");
+                    }
+                    totalRead += r;
+                }
+            } catch (SocketTimeoutException timeout) {
+                // Client khai báo Content-Length nhưng không gửi đủ body trong thời gian cho phép.
+                throw new HttpParseException(400,
+                    "Body timeout: khong nhan du " + contentLength + " byte trong "
+                    + (bodyTimeoutMs / 1000) + " giay");
+            } finally {
+                if (socket != null && restoreTimeoutMs > 0) {
+                    try {
+                        socket.setSoTimeout(restoreTimeoutMs);
+                    } catch (IOException ignored) {
+                        // Socket đã đóng; handler sẽ kết thúc kết nối.
+                    }
+                }
             }
             req.body = new String(buf, 0, totalRead, StandardCharsets.UTF_8);
         }
@@ -316,12 +351,40 @@ public class HttpRequestParser {
     /** Toàn bộ request thô: head + body (body đã decode UTF-8). */
     public String getRawRequest() { return rawHead + getBody(); }
 
-    /** Request thô đã che Authorization/Cookie để trả về Network Console. */
+    /**
+     * Request thô đã che Authorization/Cookie + các trường sinh trắc học
+     * (descriptor, image, faceToken, password) để trả về Network Console.
+     * Body bị giới hạn 8KB để header X-Request-Trace không phình quá lớn.
+     */
     public String getRawRequestRedacted() {
         String head = rawHead
             .replaceAll("(?im)^(Authorization|Proxy-Authorization|Cookie):[^\\r\\n]*",
                         "$1: <redacted>");
-        return head + getBody();
+        return head + redactBody(getBody());
+    }
+
+    private static String redactBody(String body) {
+        if (body == null || body.isEmpty()) return "";
+        final int max = 8192;
+        boolean truncated = body.length() > max;
+        String snippet = truncated ? body.substring(0, max) : body;
+        snippet = snippet.replaceAll(
+            "(?s)(\"(?:descriptor|image|faceToken|password)\"\\s*:\\s*)"
+                + "(\"(?:\\\\.|[^\"\\\\])*\"|\\[[^\\]]*\\])",
+            "$1\"<redacted>\"");
+        if (truncated) snippet += "...[truncated]";
+        return snippet;
+    }
+
+    /** Địa chỉ IP của client (do ClientHandler gắn sau khi parse). */
+    public String getRemoteAddress() { return remoteAddress; }
+
+    /** Cổng TCP nguồn của client. */
+    public int getRemotePort() { return remotePort; }
+
+    public void setRemoteAddress(String remoteAddress, int remotePort) {
+        this.remoteAddress = remoteAddress == null ? "" : remoteAddress;
+        this.remotePort = remotePort;
     }
 
     @Override

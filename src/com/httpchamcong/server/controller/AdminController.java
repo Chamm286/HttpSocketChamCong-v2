@@ -21,13 +21,25 @@ public class AdminController {
         return u != null && "ADMIN".equals(u.getRole()) ? u : null;
     }
 
+    private HttpResponseBuilder unauthorized() {
+        return new HttpResponseBuilder().status(401)
+            .header("WWW-Authenticate", "Bearer")
+            .json("{\"error\":\"Chua dang nhap hoac token khong hop le\"}");
+    }
+
     private HttpResponseBuilder forbidden() {
         return new HttpResponseBuilder().status(403)
             .json("{\"error\":\"Khong co quyen truy cap\"}");
     }
 
+    /** Thiáº¿u token -> 401; cÃ³ token nhÆ°ng sai role -> 403. */
+    private HttpResponseBuilder authFailure(HttpRequestParser req) {
+        User u = SessionManager.getUser(req.getBearerToken());
+        return u == null ? unauthorized() : forbidden();
+    }
+
     public HttpResponseBuilder getAll(HttpRequestParser req) {
-        if (requireAdmin(req) == null) return forbidden();
+        if (requireAdmin(req) == null) return authFailure(req);
 
         List<ChamCong> list = ChamCongDAO.loadAll();
         StringBuilder sb = new StringBuilder("[");
@@ -42,9 +54,9 @@ public class AdminController {
         );
     }
 
-    /** GET /api/admin/users — Danh sách users */
+    /** GET /api/admin/users â€” Danh sÃ¡ch users */
     public HttpResponseBuilder listUsers(HttpRequestParser req) {
-        if (requireAdmin(req) == null) return forbidden();
+        if (requireAdmin(req) == null) return authFailure(req);
 
         List<User> list = UserDAO.loadAll();
         StringBuilder sb = new StringBuilder("[");
@@ -59,7 +71,7 @@ public class AdminController {
 
     /** POST /api/admin/user/add */
     public HttpResponseBuilder addUser(HttpRequestParser req) {
-        if (requireAdmin(req) == null) return forbidden();
+        if (requireAdmin(req) == null) return authFailure(req);
 
         String username = JsonUtil.getString(req.getBody(), "username");
         String password = JsonUtil.getString(req.getBody(), "password");
@@ -68,18 +80,21 @@ public class AdminController {
         String department = JsonUtil.getString(req.getBody(), "department");
         String phone = JsonUtil.getString(req.getBody(), "phone");
         String avatarUrl = JsonUtil.getString(req.getBody(), "avatarUrl");
+        String email = JsonUtil.getString(req.getBody(), "email");
         if (role == null) role = "USER";
 
         if (username == null || password == null || fullName == null)
             return new HttpResponseBuilder().status(400).json("{\"error\":\"Thieu thong tin\"}");
 
         if (!ValidationUtil.isValidRole(role))
-            return new HttpResponseBuilder().status(400).json("{\"error\":\"role phai la ADMIN hoac USER\"}");
+            return new HttpResponseBuilder().status(400).json("{\"error\":\"role phai la ADMIN, USER hoac EMPLOYEE\"}");
 
         if (UserDAO.findByUsername(username) != null)
-            return new HttpResponseBuilder().status(400).json("{\"error\":\"Username da ton tai\"}");
+            return new HttpResponseBuilder().status(409).json("{\"error\":\"Username da ton tai\"}");
+        if (email != null && !email.isBlank() && UserDAO.findByEmail(email) != null)
+            return new HttpResponseBuilder().status(409).json("{\"error\":\"Email da duoc su dung\"}");
 
-        User nu = new User(username, password, fullName, role, department, phone, avatarUrl);
+        User nu = new User(username, password, fullName, role, department, phone, avatarUrl, email);
         return UserDAO.insert(nu)
             ? new HttpResponseBuilder().status(201).json("{\"msg\":\"Da them nhan vien\"}")
             : new HttpResponseBuilder().status(500).json("{\"error\":\"Khong the them\"}");
@@ -87,7 +102,7 @@ public class AdminController {
 
     /** POST /api/admin/user/update */
     public HttpResponseBuilder updateUser(HttpRequestParser req) {
-        if (requireAdmin(req) == null) return forbidden();
+        if (requireAdmin(req) == null) return authFailure(req);
 
         String username = JsonUtil.getString(req.getBody(), "username");
         String fullName = JsonUtil.getString(req.getBody(), "fullName");
@@ -122,7 +137,7 @@ public class AdminController {
     /** POST /api/admin/user/delete */
     public HttpResponseBuilder deleteUser(HttpRequestParser req) {
         User admin = requireAdmin(req);
-        if (admin == null) return forbidden();
+        if (admin == null) return authFailure(req);
 
         String username = JsonUtil.getString(req.getBody(), "username");
         if (username == null)
@@ -138,7 +153,7 @@ public class AdminController {
 
     /** PATCH /api/admin/users/{username} */
     public HttpResponseBuilder patchUser(HttpRequestParser req, String username) {
-        if (requireAdmin(req) == null) return forbidden();
+        if (requireAdmin(req) == null) return authFailure(req);
 
         String fullName = JsonUtil.getString(req.getBody(), "fullName");
         String role = JsonUtil.getString(req.getBody(), "role");
@@ -175,7 +190,7 @@ public class AdminController {
     /** DELETE /api/admin/users/{username} */
     public HttpResponseBuilder deleteUserByPath(HttpRequestParser req, String username) {
         User admin = requireAdmin(req);
-        if (admin == null) return forbidden();
+        if (admin == null) return authFailure(req);
 
         if (username.equals(admin.getUsername()))
             return new HttpResponseBuilder().status(400).json("{\"error\":\"Khong the tu xoa\"}");
@@ -187,11 +202,11 @@ public class AdminController {
     }
 
     /**
-     * GET /api/admin/clients — giám sát Online/Offline.
-     * Trả về toàn bộ nhân viên, kèm trạng thái hoạt động gần nhất.
+     * GET /api/admin/clients â€” giÃ¡m sÃ¡t Online/Offline.
+     * Tráº£ vá» toÃ n bá»™ nhÃ¢n viÃªn, kÃ¨m tráº¡ng thÃ¡i hoáº¡t Ä‘á»™ng gáº§n nháº¥t.
      */
     public HttpResponseBuilder monitor(HttpRequestParser req) {
-        if (requireAdmin(req) == null) return forbidden();
+        if (requireAdmin(req) == null) return authFailure(req);
 
         List<User> users = UserDAO.loadAll();
         Map<String, ClientManager.ClientInfo> clients = ClientManager.getAll();

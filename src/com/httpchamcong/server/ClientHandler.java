@@ -11,6 +11,7 @@ import java.net.Socket;
 import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
+import java.util.Set;
 
 /**
  * Xử lý một kết nối TCP.
@@ -23,7 +24,10 @@ import java.util.Base64;
 public class ClientHandler implements Runnable {
 
     /** Thời gian giữ kết nối rảnh trước khi đóng. */
-    private static final int IDLE_TIMEOUT_MS = 30_000;
+    private static final int IDLE_TIMEOUT_MS = 15_000;
+
+    /** Thời gian tối đa đọc body theo Content-Length trước khi trả 400. */
+    private static final int BODY_TIMEOUT_MS = 10_000;
 
     /** Giới hạn số request trên một kết nối để tránh giữ thread vô hạn. */
     private static final int MAX_REQUESTS_PER_CONNECTION = 100;
@@ -61,7 +65,7 @@ public class ClientHandler implements Runnable {
 
 server.logExternal("[HTTP] Parsing Request from " + clientInfo + " (OSI Layer 7 - Application/HTTP)");
                 try {
-                    req = HttpRequestParser.parse(in);
+                    req = HttpRequestParser.parse(in, s, BODY_TIMEOUT_MS, IDLE_TIMEOUT_MS);
                 } catch (HttpRequestParser.HttpParseException pe) {
                     // Parse lỗi: trả response lỗi rồi đóng kết nối.
                     long start = System.currentTimeMillis();
@@ -84,6 +88,8 @@ server.logExternal("[HTTP] Parsing Request from " + clientInfo + " (OSI Layer 7 
                 }
 
                 if (req == null) return; // client đóng kết nối sạch
+
+                req.setRemoteAddress(clientIp, socket.getPort());
 
                 requestCount++;
                 long start = System.currentTimeMillis();
@@ -122,6 +128,7 @@ server.logExternal("[HTTP] Parsing Request from " + clientInfo + " (OSI Layer 7 
 
                 // Cho Network Console lấy đúng request thô của check-in/check-out.
                 addRequestTrace(req, res);
+                addCorsHeaders(path, res);
 
                 // Tab Live JSON của Server Dashboard: lưu raw response body JSON.
                 captureJsonResponse(method, path, res);
@@ -163,9 +170,24 @@ if (keepAlive) {
         } catch (Exception e) {
             server.logExternal("[!] Loi client " + clientInfo + ": " + e.getMessage());
         } finally {
+            server.unregisterSocket(socket);
             ServerStats.clientDisconnected();
             server.logExternal("[" + threadName + "] - Dong: " + clientInfo);
         }
+    }
+
+    /**
+     * CORS cho web client gọi API từ origin khác (ví dụ mở file HTML riêng).
+     * Preflight OPTIONS được Router trả 204 và cũng đi qua đây.
+     */
+    private void addCorsHeaders(String path, HttpResponseBuilder res) {
+        if (path == null || !path.startsWith("/api/")) return;
+        res.header("Access-Control-Allow-Origin", "*");
+        res.header("Access-Control-Allow-Methods", "GET, POST, HEAD, OPTIONS");
+        res.header("Access-Control-Allow-Headers",
+            "Authorization, Content-Type, X-Session-Token, X-Requested-With");
+        res.header("Access-Control-Expose-Headers", "X-Request-Trace, X-Protocol");
+        res.header("Access-Control-Max-Age", "600");
     }
 
     /** Lưu response JSON thô để Server Dashboard hiển thị ở tab Live JSON. */
@@ -181,12 +203,24 @@ if (keepAlive) {
     }
 
     /**
-     * Gắn request thô (đã che token) vào header để Web Network Console hiển thị.
-     * Chỉ gắn cho check-in / check-out — đúng mục tiêu chứng minh giao thức.
+     * Gắn request thô (đã che token / descriptor / ảnh) vào header để Web
+     * Network Console hiển thị. Áp dụng cho luồng FaceID + chấm công — đúng
+     * mục tiêu chứng minh giao thức HTTP/1.1 trên TCP socket.
      */
+    private static final Set<String> TRACE_PATHS = Set.of(
+        "/api/checkin",
+        "/api/checkout",
+        "/api/face/status",
+        "/api/face/challenge",
+        "/api/face/verify",
+        "/api/face/desktop/start",
+        "/api/face/desktop/context",
+        "/api/face/desktop/verify"
+    );
+
     private void addRequestTrace(HttpRequestParser req, HttpResponseBuilder res) {
         String path = req.getPath();
-        if (!"/api/checkin".equals(path) && !"/api/checkout".equals(path)) return;
+        if (!TRACE_PATHS.contains(path)) return;
 
         try {
             String raw = req.getRawRequestRedacted();
@@ -194,6 +228,7 @@ if (keepAlive) {
             String encoded = Base64.getEncoder().encodeToString(
                 raw.getBytes(StandardCharsets.UTF_8));
             res.header("X-Request-Trace", encoded);
+            res.header("X-Protocol", "HTTP/1.1");
         } catch (Exception ignored) {
             // Trace chỉ phục vụ demo, không được làm hỏng request chính.
         }

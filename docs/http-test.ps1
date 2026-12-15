@@ -59,12 +59,15 @@ function Parse-HttpText {
 }
 
 function Send-Raw {
-    param([string]$Raw)
+    param(
+        [string]$Raw,
+        [int]$ReadTimeoutMs = 4000
+    )
     $client = [System.Net.Sockets.TcpClient]::new()
     try {
         $client.Connect($ServerHost, $Port)
         $stream = $client.GetStream()
-        $stream.ReadTimeout = 4000
+        $stream.ReadTimeout = $ReadTimeoutMs
         $bytes = [Text.Encoding]::UTF8.GetBytes($Raw)
         $stream.Write($bytes, 0, $bytes.Length)
         $stream.Flush()
@@ -284,6 +287,49 @@ Write-Result '35. Check-out khong faceToken -> 400' ($r.Status -eq 400) ("status
 
 $r = Send-Raw (Build-Request -Method 'GET' -Path '/api/face/status' -Token $adminToken)
 Write-Result '36. Face status -> 200 + threshold 0.58' (($r.Status -eq 200) -and ($r.Body -match '"threshold"\s*:\s*0\.58')) ("status=" + $r.Status + " body=" + $r.Body)
+
+# ------------------------------------------------------------
+#  9. Đăng ký tài khoản (MySQL thật) + method lạ + body timeout
+# ------------------------------------------------------------
+$regUser = 'rawtest' + (Get-Date -Format 'HHmmss') + (Get-Random -Minimum 100 -Maximum 999)
+$regEmail = "$regUser@example.test"
+$regBody = '{"username":"' + $regUser + '","password":"Secret123","fullName":"Raw Socket Test","email":"' + $regEmail + '"}'
+
+$r = Send-Raw (Build-Request -Method 'POST' -Path '/api/register' -Body $regBody)
+Write-Result '37. Register hop le -> 201 + userId' (($r.Status -eq 201) -and ($r.Body -match '"userId"\s*:\s*\d+')) ("status=" + $r.Status + " body=" + $r.Body)
+
+$r = Send-Raw (Build-Request -Method 'POST' -Path '/api/login' -Body ('{"username":"' + $regUser + '","password":"Secret123"}'))
+$roleEmployee = $r.Body -match '"role"\s*:\s*"EMPLOYEE"'
+Write-Result '38. Login tai khoan moi -> 200 + role EMPLOYEE' (($r.Status -eq 200) -and $roleEmployee) ("status=" + $r.Status + " body=" + $r.Body)
+
+$r = Send-Raw (Build-Request -Method 'POST' -Path '/api/register' -Body $regBody)
+Write-Result '39. Register trung username -> 409' ($r.Status -eq 409) ("status=" + $r.Status)
+
+$dupEmailBody = '{"username":"' + $regUser + 'b","password":"Secret123","fullName":"Raw Socket Test","email":"' + $regEmail + '"}'
+$r = Send-Raw (Build-Request -Method 'POST' -Path '/api/register' -Body $dupEmailBody)
+Write-Result '40. Register trung email -> 409' ($r.Status -eq 409) ("status=" + $r.Status)
+
+$r = Send-Raw (Build-Request -Method 'POST' -Path '/api/register' -Body ('{"username":"' + $regUser + 'c","fullName":"No Password","email":"' + $regUser + 'c@example.test"}'))
+Write-Result '41. Register thieu password -> 400' ($r.Status -eq 400) ("status=" + $r.Status)
+
+$r = Send-Raw (Build-Request -Method 'POST' -Path '/api/register' -Body ('{"username":"' + $regUser + 'd","password":"Secret123","fullName":"Bad Email","email":"bad-email"}'))
+Write-Result '42. Register email sai -> 400' ($r.Status -eq 400) ("status=" + $r.Status)
+
+$r = Send-Raw (Build-Request -Method 'POST' -Path '/api/register' -Body ('{"username":"' + $regUser + 'e","password":"Secret123","fullName":"Try Admin","email":"' + $regUser + 'e@example.test","role":"ADMIN"}'))
+Write-Result '43. Tu dang ky ADMIN -> 400' ($r.Status -eq 400) ("status=" + $r.Status)
+
+$r = Send-Raw ("TRACE /api/ping HTTP/1.1`r`nHost: ${ServerHost}:${Port}`r`nConnection: close`r`n`r`n")
+Write-Result '44. Method la TRACE -> 501' ($r.Status -eq 501) ("status=" + $r.Status)
+
+$r = Send-Raw (Build-Request -Method 'GET' -Path '/api/admin/all')
+Write-Result '45. 401 co WWW-Authenticate: Bearer' (($r.Status -eq 401) -and ($r.Headers['www-authenticate'] -match 'Bearer')) ("status=" + $r.Status + " header=" + $r.Headers['www-authenticate'])
+
+$partialBody = "POST /api/login HTTP/1.1`r`nHost: ${ServerHost}:${Port}`r`nContent-Type: application/json`r`nContent-Length: 100`r`nConnection: close`r`n`r`n{`"u"
+$r = Send-Raw $partialBody -ReadTimeoutMs 15000
+Write-Result '46. Body thieu + timeout 10s -> 400' (($r.Status -eq 400) -and ($r.Body -match 'Body timeout')) ("status=" + $r.Status + " body=" + $r.Body)
+
+$r = Send-Raw ("GET http://${ServerHost}:${Port}/api/ping HTTP/1.1`r`nHost: ${ServerHost}:${Port}`r`nConnection: close`r`n`r`n")
+Write-Result '47. Absolute-form khong ho tro -> 400' ($r.Status -eq 400) ("status=" + $r.Status)
 
 # ------------------------------------------------------------
 #  Tong ket

@@ -1,5 +1,6 @@
 ﻿# Compiled bytecode
 bin/
+target/
 *.class
 out/
 
@@ -30,6 +31,12 @@ lib/javafx-sdk-21.0.5/
 *.tmp
 *.bak
 sources.txt
+sources-all.txt
+sources-server.txt
+
+# Database backups (khong commit)
+backup*.sql
+*backup*.sql
 
 # Test files
 TestHttp.java

@@ -19,6 +19,7 @@ public class WorkShiftController {
         User u = SessionManager.getUser(token);
         if (u == null)
             return new HttpResponseBuilder().status(401)
+                .header("WWW-Authenticate", "Bearer")
                 .json("{\"error\":\"Chua dang nhap\"}");
 
         String shiftDate = JsonUtil.getString(req.getBody(), "shiftDate");
@@ -58,6 +59,7 @@ public class WorkShiftController {
         User u = SessionManager.getUser(token);
         if (u == null)
             return new HttpResponseBuilder().status(401)
+                .header("WWW-Authenticate", "Bearer")
                 .json("{\"error\":\"Chua dang nhap\"}");
 
         List<WorkShift> list;
@@ -84,6 +86,7 @@ public class WorkShiftController {
         User u = SessionManager.getUser(token);
         if (u == null)
             return new HttpResponseBuilder().status(401)
+                .header("WWW-Authenticate", "Bearer")
                 .json("{\"error\":\"Chua dang nhap\"}");
 
         int id;

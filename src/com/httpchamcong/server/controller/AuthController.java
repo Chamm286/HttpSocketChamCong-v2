@@ -20,23 +20,26 @@ public class AuthController {
     public HttpResponseBuilder login(HttpRequestParser req) {
         // Kiểm tra HTTP method
         if (!"POST".equalsIgnoreCase(req.getMethod())) {
-            return new HttpResponseBuilder().status(400)
+            return new HttpResponseBuilder().status(405)
+                .header("Allow", "POST")
                 .json("{\"error\":\"Method not allowed\"}");
         }
 
         // Lấy dữ liệu từ HTTP body (JSON)
         String username = JsonUtil.getString(req.getBody(), "username");
         String password = JsonUtil.getString(req.getBody(), "password");
+        if (username != null) username = username.trim();
 
-        if (username == null || password == null) {
+        if (username == null || username.isEmpty() || password == null || password.isEmpty()) {
             return new HttpResponseBuilder().status(400)
                 .json("{\"error\":\"Thiếu username hoặc password\"}");
         }
 
-        // Xác thực với database
+        // Xác thực với database (mật khẩu PBKDF2, tự nâng cấp hash cũ)
         User u = UserDAO.findUser(username, password);
         if (u == null) {
             return new HttpResponseBuilder().status(401)
+                .header("WWW-Authenticate", "Bearer")
                 .json("{\"error\":\"Sai tài khoản hoặc mật khẩu\"}");
         }
 

@@ -4,10 +4,14 @@
 > `src/com/httpchamcong/server/`, client tự build request trong
 > `src/com/httpchamcong/client/SocketHttpClient.java`, và web client gọi API bằng `fetch()`.
 >
-> **Thời điểm kiểm tra:** 2026-12-11 — **Môi trường:** Java 17+, MariaDB 10.4 (cổng 3307), Windows.
+> **Thời điểm kiểm tra:** 2026-12-15 — **Môi trường:** Java 21, MariaDB 10.4 (cổng 3307), Windows.
 >
 > **Công cụ:** [`docs/http-test.ps1`](http-test.ps1) — gửi byte thô qua `TcpClient`,
 > không dùng thư viện HTTP.
+>
+> **Kết quả mới nhất: `47 / 47 passed`.** Ngoài 36 test giao thức cũ, bổ sung test
+> đăng ký tài khoản thật vào MySQL, method lạ `501`, header `WWW-Authenticate`,
+> body timeout 10 giây và absolute-form.
 
 ---
 
@@ -16,11 +20,11 @@
 ```text
 === HttpSocketChamCong - Raw HTTP/1.1 compliance ===
 ...
-RESULT: 36 / 36 passed
+RESULT: 47 / 47 passed
 ```
 
-Server chạy tại `127.0.0.1:2020`, database đã import, tài khoản test `Chamnee` (ADMIN)
-và `pvkhai` (USER).
+Server chạy tại `127.0.0.1:2020`, database `chamcong_db` đã import đủ **10 bảng**,
+tài khoản test `Chamnee` (ADMIN) và `pvkhai` (USER).
 
 ### 1.1. HTTP cơ bản
 
@@ -97,6 +101,49 @@ và `pvkhai` (USER).
 > cổng chặn khi thiếu token; luồng thành công được kiểm chứng thủ công trên giao diện
 > với camera thật.
 
+### 1.8. Đăng ký tài khoản & MySQL thật
+
+| # | Trường hợp | Kỳ vọng | Kết quả |
+|---|-----------|---------|---------|
+| 37 | `POST /api/register` hợp lệ | `201 Created` + `userId` | ✅ |
+| 38 | Đăng nhập tài khoản vừa tạo | `200`, `role=EMPLOYEE` | ✅ |
+| 39 | Đăng ký trùng username | `409 Conflict` | ✅ |
+| 40 | Đăng ký trùng email | `409 Conflict` | ✅ |
+| 41 | Thiếu password | `400 Bad Request` | ✅ |
+| 42 | Email sai định dạng | `400 Bad Request` | ✅ |
+| 43 | Client gửi `role=ADMIN` | `400` — không cho tự đăng ký ADMIN | ✅ |
+
+Bản ghi sau khi đăng ký được kiểm tra trực tiếp bằng MySQL (kiểm tra thủ công, ngoài bộ test):
+
+```text
+id  username          email                         role       password
+11  finaltest093544   finaltest093544@example.test  EMPLOYEE   pbkdf2_sha256$120000$...
+```
+
+Kết quả kiểm tra mới nhất: đăng ký `201` + `userId=11`, đăng nhập `200` + `role=EMPLOYEE`; mật khẩu trong MySQL dài 90 ký tự, bắt đầu bằng `pbkdf2_sha256$120000$`.
+
+### 1.9. Method lạ, timeout, absolute-form
+
+| # | Trường hợp | Kỳ vọng | Kết quả |
+|---|-----------|---------|---------|
+| 44 | `TRACE /api/ping` | `501 Not Implemented` | ✅ |
+| 45 | Route ADMIN không token | `401` + `WWW-Authenticate: Bearer` | ✅ |
+| 46 | Khai báo `Content-Length: 100`, chỉ gửi một phần body | Sau **10 giây** trả `400` và đóng kết nối | ✅ |
+| 47 | Request-target absolute-form `GET http://host/api/ping` | `400` (chỉ hỗ trợ origin-form) | ✅ |
+
+### 1.10. Kiểm tra ServerApp BẬT/TẮT thật (JavaFX)
+
+Đã mở `ServerApp`, dùng tester JavaFX bấm trực tiếp hai nút và kiểm tra cổng `2020`:
+
+| Thời điểm | Kết quả |
+|---|---|
+| Mở Dashboard | `PORT_BEFORE_START=false`; log `Server đang OFF...`; `DB: Disconnected` |
+| Bấm **BẬT SERVER** | Log `[DB] Connected`, `[SERVER] Started on port 2020 with 50 threads`; `PORT_AFTER_START=true` |
+| Bấm **TẮT SERVER** | Log `[DB] Disconnected`, `[SERVER] Stopped`; `PORT_AFTER_STOP=false` |
+| Sau khi tắt | Không còn listener cổng `2020`; client nhận Connection Refused |
+
+Như vậy ServerApp mặc định **OFF**, chỉ mở `ServerSocket` + kết nối MySQL sau khi người dùng bấm **BẬT SERVER**, và đóng cả hai khi bấm **TẮT SERVER** hoặc thoát ứng dụng.
+
 ---
 
 ## 2. Ma trận tuân thủ HTTP/1.1
@@ -125,7 +172,9 @@ Tham chiếu: RFC 7230 (message syntax/routing), RFC 7231 (semantics), RFC 7232/
 | `OPTIONS` | Trả methods được hỗ trợ | `204` + `Allow` | ✅ |
 | `405` | Kèm header `Allow` | Có `Allow` theo từng route | ✅ |
 | Mã lỗi parse | Trả đúng 4xx/5xx thay vì đóng socket | `HttpParseException` mang `statusCode` | ✅ |
-| `Connection` | HTTP/1.1 mặc định keep-alive | Hỗ trợ keep-alive: idle 30s, tối đa 100 request/kết nối | ✅ |
+| `Connection` | HTTP/1.1 mặc định keep-alive | Hỗ trợ keep-alive: idle 15s, tối đa 100 request/kết nối | ✅ |
+| Request-target | Origin-form (`/path`) | Chỉ nhận target bắt đầu `/` hoặc `*`; absolute-form → `400` | ⚠️ Giới hạn có chủ đích |
+| HTTP/1.0 | Không bắt buộc hỗ trợ | `505 HTTP Version Not Supported` | ⚠️ Giới hạn có chủ đích |
 | TLS | HTTPS là tuỳ chọn | Không có TLS (đồ án dùng TCP thuần) | ⚠️ Có giới hạn |
 | `Content-Type` request | Nên kiểm tra với JSON | Server parse JSON trực tiếp, không bắt buộc header | ⚠️ Chấp nhận được |
 | Pipelining | Tuỳ chọn | Không hỗ trợ; đọc tuần tự từng request | ⚠️ Có giới hạn |
@@ -163,14 +212,20 @@ keep-alive). Các mục ⚠️ là giới hạn có chủ đích, ghi rõ ở m�
 2. **Không hỗ trợ `Transfer-Encoding: chunked`** — trả `501`. Client hiện luôn gửi
    `Content-Length`, nên không ảnh hưởng luồng thực tế.
 3. **Không pipelining** — server đọc và trả lần lượt từng request trên mỗi kết nối.
-4. **Blocking I/O + pool 20 thread** — số request xử lý đồng thời bị giới hạn; request
+4. **Blocking I/O + pool 50 thread** — số request xử lý đồng thời bị giới hạn; request
    vượt pool nằm trong queue. Hướng nâng cấp: NIO/Netty hoặc virtual threads.
-5. **Mật khẩu plaintext trong DB demo** — cần băm (BCrypt/PBKDF2) nếu triển khai thật.
-6. **Session token trong bộ nhớ, không hết hạn** — mất khi restart server; nên thêm TTL.
+5. **Mật khẩu** — đã băm **PBKDF2-HMAC-SHA256 + salt**; database cũ còn plaintext sẽ
+   được tự nâng cấp ở lần đăng nhập đầu tiên.
+6. **Session token trong bộ nhớ, TTL 12 giờ** — mất khi restart server; chưa có
+   refresh token/Redis. Token hết hạn trả `401`.
 7. **Không rate-limit** — chống brute-force là hướng phát triển thêm.
 8. **Không có `ETag`/`If-None-Match`, không nén gzip** — chưa cần cho API JSON nhỏ.
 9. **JSON parser tự viết** — phục vụ schema cố định, chưa đầy đủ RFC 8259.
 10. **Chưa có connection pool DB** — mỗi thao tác mở/đóng `Connection`.
+11. **Absolute-form request-target** — không hỗ trợ; chỉ nhận origin-form như trình duyệt
+    thông thường gửi. Request HTTP/1.0 trả `505`.
+12. **Server OFF** — không mở `ServerSocket`, không kết nối/không truy vấn MySQL;
+    client nhận Connection Refused.
 
 ---
 
@@ -235,7 +290,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File docs\http-test.ps1
 Kỳ vọng:
 
 ```text
-RESULT: 36 / 36 passed
+RESULT: 47 / 47 passed
 ```
 
 Nếu muốn reset dữ liệu chấm công hôm nay của tài khoản test:

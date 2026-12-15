@@ -6,8 +6,10 @@
 
 <p><strong>Xây dựng trên nền giao thức HTTP/1.1 và Socket TCP/IP</strong></p>
 
+<p><strong>Nhóm thực hiện:</strong> Nguyễn Thị Bích Trâm — <code>24IT277</code> (Leader) · Trần Văn Tri — <code>24IT283</code></p>
+
 <a href="https://github.com/Chamm286/HttpSocketChamCong-v2">
-  <img src="https://readme-typing-svg.demolab.com?font=Fira+Code&weight=600&size=19&pause=1000&color=2DD4BF&center=true&vCenter=true&width=920&lines=HTTP%2F1.1+implemented+from+scratch;TCP+Socket+%2B+Multithreading;FaceID+%2B+GPS+Attendance;36%2F36+raw-socket+tests+passed" alt="HTTP/1.1 · TCP Socket · FaceID · 36/36 tests" />
+  <img src="https://readme-typing-svg.demolab.com?font=Fira+Code&weight=600&size=19&pause=1000&color=2DD4BF&center=true&vCenter=true&width=920&lines=HTTP%2F1.1+implemented+from+scratch;TCP+Socket+%2B+Multithreading;FaceID+%2B+GPS+Attendance;47%2F47+raw-socket+tests+passed" alt="HTTP/1.1 · TCP Socket · FaceID · 47/47 tests" />
 </a>
 
 <p>
@@ -29,6 +31,8 @@
 
 ---
 
+---
+
 ## 🎯 Tên đề tài
 
 > ### Xây dựng Hệ thống Chấm công Trực tuyến trên nền giao thức HTTP/1.1 và Socket TCP/IP
@@ -40,10 +44,11 @@
 | | |
 |---|---|
 | 🎓 **Môn học** | Lập trình mạng |
-| 🧑‍💻 **Sinh viên thực hiện** | Nguyễn Thị Bích Trâm |
+| 👑 **Leader** | **Nguyễn Thị Bích Trâm** — `24IT277` |
+| 👥 **Thành viên** | **Trần Văn Tri** — `24IT283` |
 | ⚙️ **Công nghệ chính** | Java 17, TCP Socket, HTTP/1.1, JSON, JDBC/MySQL, HTML/CSS/JS, JavaFX |
 | 🌐 **Mô hình** | Client–Server, web SPA + desktop client |
-| 🧪 **Kiểm thử** | 36/36 raw-socket tests passed |
+| 🧪 **Kiểm thử** | 47/47 raw-socket tests passed |
 | 📦 **Repository** | [Chamm286/HttpSocketChamCong-v2](https://github.com/Chamm286/HttpSocketChamCong-v2) |
 
 <p align="center">
@@ -58,11 +63,13 @@
 >
 > - **Mục đích nghiệp vụ:** số hoá chấm công vào/ra, lịch sử, nghỉ phép, ca làm, ghi chú và quản trị nhân sự; dùng FaceID + GPS để giảm gian lận.
 > - **Trọng tâm Lập trình mạng:** tự cài đặt **HTTP/1.1** trên **Socket TCP/IP**, tự parse request, tự build response, keep-alive, routing, JSON API, static file serving và các lớp bảo vệ giao thức.
-> - **Bằng chứng:** **36/36 test raw-socket** vượt qua — xem [mục 8](#kiem-thu) và script [`docs/http-test.ps1`](docs/http-test.ps1).
+> - **Bằng chứng:** **47/47 test raw-socket** vượt qua — xem [mục 8](#kiem-thu) và script [`docs/http-test.ps1`](docs/http-test.ps1).
 
 ---
 
 <a id="quick-start"></a>
+
+---
 
 ## ⚡ Chạy thử trong 5 phút
 
@@ -87,11 +94,12 @@ mysql -h 127.0.0.1 -P 3307 -u root -p -e "SOURCE database/chamcong_db.sql"
 **Bước 3 — Compile server headless** (bỏ qua JavaFX)
 
 ```powershell
+Remove-Item -Recurse -Force bin -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force bin | Out-Null
 Get-ChildItem -Recurse -Filter *.java src |
   Where-Object { $_.FullName -notmatch '\\client\\' -and $_.Name -ne 'ServerApp.java' } |
-  ForEach-Object FullName | Set-Content -Encoding ascii sources.txt
-javac -encoding UTF-8 -d bin -cp "lib\mysql-connector-j-26.7.0.jar" @sources.txt
+  ForEach-Object FullName | Set-Content -Encoding ascii sources-server.txt
+javac --release 21 -encoding UTF-8 -d bin -cp "lib\mysql-connector-j-26.7.0.jar" @sources-server.txt
 ```
 
 **Bước 4 — Chạy server**
@@ -116,7 +124,7 @@ http://localhost:2020/
 **Kết quả mong đợi**
 
 ```text
-[SERVER] Started on port 2020 with 20 threads
+[SERVER] Started on port 2020 with 50 threads
 [WEB] http://localhost:2020/  (web root: .../web)
 ```
 
@@ -129,6 +137,8 @@ http://localhost:2020/
 ---
 
 <a id="muc-luc"></a>
+
+---
 
 ## Mục lục
 
@@ -154,7 +164,9 @@ http://localhost:2020/
 
 <a id="muc-dich"></a>
 
-## 1. Mục đích & bài toán nghiệp vụ
+---
+
+## 1. 🎯 MỤC ĐÍCH & BÀI TOÁN NGHIỆP VỤ
 
 ### 1.1. Mục đích của đề tài
 
@@ -186,9 +198,9 @@ Mục tiêu kép:
 
 ### 1.4. Phạm vi
 
-- **2 vai trò:** `USER` (nhân viên) và `ADMIN` (quản trị).
-- **2 client:** Web SPA (chính) và JavaFX Desktop (legacy/demo).
-- **6 bảng dữ liệu:** `users`, `face_profiles`, `chamcong`, `leave_requests`, `work_shifts`, `work_notes`.
+- **2 vai trò nghiệp vụ:** `ADMIN` (quản trị) và nhân viên (`USER` cũ / `EMPLOYEE` mới). Tài khoản tự đăng ký luôn là `EMPLOYEE`.
+- **2 client:** Web SPA (chính) và JavaFX Desktop (legacy/demo), **cả hai đều có form đăng ký** gọi `POST /api/register`.
+- **10 bảng dữ liệu:** `users`, `face_profiles`, `face_challenges`, `face_sessions`, `face_tokens`, `face_verification_logs`, `chamcong`, `leave_requests`, `work_shifts`, `work_notes`.
 - **Không dùng:** HTTPS/TLS, WebSocket, chunked request, pipelining, framework web phía server.
 - **Có dùng:** TCP/IPv4–IPv6, HTTP/1.1, JSON, JDBC/MySQL protocol, CSV, MIME, browser `getUserMedia` / Geolocation API.
 
@@ -196,7 +208,9 @@ Mục tiêu kép:
 
 <a id="kien-truc"></a>
 
-## 2. Kiến trúc & luồng hoạt động
+---
+
+## 2. 🏗️ KIẾN TRÚC & LUỒNG HOẠT ĐỘNG
 
 ```mermaid
 flowchart LR
@@ -206,7 +220,7 @@ flowchart LR
     end
 
     subgraph Server["Java Socket Server :2020"]
-        L["ServerSocket.accept()<br/>ExecutorService 20 threads"]
+        L["ServerSocket.accept()<br/>ExecutorService 50 threads"]
         P["HttpRequestParser<br/>parse request"]
         R["Router<br/>auth + routing"]
         C["Controllers<br/>nghiệp vụ"]
@@ -271,7 +285,9 @@ Trình duyệt thay thế phần giao diện, nhưng **giao thức không thay �
 
 <a id="nghiep-vu"></a>
 
-## 3. Nghiệp vụ & quy tắc xử lý
+---
+
+## 3. 🧩 NGHIỆP VỤ & QUY TẮC XỬ LÝ
 
 ### 3.1. Vai trò
 
@@ -363,7 +379,9 @@ sequenceDiagram
 
 <a id="giao-thuc"></a>
 
-## 4. Giao thức sử dụng — trọng tâm môn học
+---
+
+## 4. 🌐 GIAO THỨC SỬ DỤNG — TRỌNG TÂM MÔN HỌC
 
 ### 4.1. Bảng tổng hợp
 
@@ -461,26 +479,26 @@ Client mở 1 TCP connection
 - `setSoTimeout(30_000)` đóng kết nối nếu client idle quá 30 giây.
 - `setTcpNoDelay(true)` giảm latency cho request nhỏ.
 - `MAX_REQUESTS_PER_CONNECTION = 100` tránh giữ thread vô hạn.
-- Mỗi kết nối chiếm **một thread** trong pool 20 thread (blocking I/O).
+- Mỗi kết nối chiếm **một thread** trong pool 50 thread (blocking I/O).
 
 #### 4.3.4. Mã trạng thái đã dùng
 
 | Mã | Khi nào |
 |---|---|
 | `200 OK` | Ping, login, today, history, check-in/out thành công, admin data |
-| `201 Created` | Tạo đơn nghỉ, đăng ký ca |
+| `201 Created` | Đăng ký tài khoản thành công, tạo đơn nghỉ, đăng ký ca |
 | `204 No Content` | `OPTIONS`, xoá đơn/ca/ghi chú thành công |
-| `400 Bad Request` | JSON/ngày/GPS sai, check-in trùng, thiếu faceToken, parse lỗi |
-| `401 Unauthorized` | Thiếu/sai token |
-| `403 Forbidden` | Không đủ quyền (USER gọi route ADMIN) |
+| `400 Bad Request` | JSON/ngày/GPS sai, check-in trùng, thiếu faceToken, body timeout, parse lỗi |
+| `401 Unauthorized` | Thiếu/sai token — kèm `WWW-Authenticate: Bearer` |
+| `403 Forbidden` | Không đủ quyền (nhân viên gọi route ADMIN) |
 | `404 Not Found` | Endpoint/file không tồn tại, không tìm thấy bản ghi |
 | `405 Method Not Allowed` | Sai method + header `Allow` |
-| `409 Conflict` | Đăng ký trùng ca, phiên FaceID đã xử lý |
+| `409 Conflict` | Đăng ký trùng username/email, đăng ký trùng ca, phiên FaceID đã xử lý |
 | `413 Payload Too Large` | Body > 1MB |
 | `431 Request Header Fields Too Large` | Header > 64KB |
 | `500 Internal Server Error` | Lỗi DB/ngoại lệ chưa xử lý |
-| `501 Not Implemented` | `Transfer-Encoding: chunked` |
-| `505 HTTP Version Not Supported` | Không phải HTTP/1.1 |
+| `501 Not Implemented` | Method lạ (TRACE/CONNECT…), `Transfer-Encoding: chunked` |
+| `505 HTTP Version Not Supported` | Không phải HTTP/1.1, gồm cả HTTP/1.0 |
 
 > **Lưu ý:** check-in/check-out trả **`200 OK`**, không phải `201`, vì bản ghi được tạo/cập nhật trong cùng một tài nguyên "trạng thái hôm nay" và response trả về trạng thái đó.
 
@@ -514,6 +532,8 @@ Client mở 1 TCP connection
 | **HTTP/2, HTTP/3** | Phức tạp hơn (binary framing, multiplexing, QUIC); HTTP/1.1 là trọng tâm môn học |
 | **FTP/SMTP** | Không thuộc nghiệp vụ chấm công |
 | **Chunked request** | Client luôn gửi `Content-Length`; server trả `501` nếu gặp chunked |
+| **Absolute-form target** | Chỉ hỗ trợ origin-form (`/api/...`); dạng `GET http://host/path HTTP/1.1` trả `400` |
+| **HTTP/1.0** | Server chỉ nhận `HTTP/1.1`; request HTTP/1.0 trả `505` |
 
 ### 4.8. Phòng thủ giao thức
 
@@ -535,7 +555,7 @@ Client mở 1 TCP connection
 
 - Không TLS → dữ liệu truyền thô trên LAN.
 - Không chunked/pipelining → đơn giản hoá parser, đủ cho client hiện tại.
-- Blocking I/O + pool 20 thread → số kết nối đồng thời bị giới hạn; request vượt pool phải chờ trong queue.
+- Blocking I/O + pool 50 thread → số kết nối đồng thời bị giới hạn; request vượt pool phải chờ trong queue.
 - Không nén `gzip`, không `ETag`/`If-None-Match`.
 - `Date` lấy giờ hệ thống server, chưa đồng bộ NTP.
 
@@ -543,7 +563,9 @@ Client mở 1 TCP connection
 
 <a id="du-lieu"></a>
 
-## 5. Thiết kế dữ liệu
+---
+
+## 5. 🗄️ THIẾT KẾ DỮ LIỆU
 
 ```mermaid
 erDiagram
@@ -608,7 +630,9 @@ erDiagram
 
 <a id="api"></a>
 
-## 6. Danh sách API
+---
+
+## 6. 🔌 DANH SÁCH API
 
 ### 6.1. Xác thực & hệ thống
 
@@ -619,7 +643,48 @@ erDiagram
 | `GET` | `/api/ping` | Health check | — |
 | `GET` | `/api/profile` | Thông tin tài khoản | ✅ |
 | `POST` | `/api/change-password` | Đổi mật khẩu | ✅ |
-| `POST` | `/api/register` | Đăng ký tài khoản | — |
+| `POST` | `/api/register` | Đăng ký tài khoản nhân viên (201/400/409) | — |
+
+#### 6.1.1. Đăng ký tài khoản — `POST /api/register`
+
+**Request JSON** (web và desktop dùng cùng API):
+
+```json
+{
+  "username": "nhanvien01",
+  "password": "Secret123",
+  "fullName": "Nguyễn Văn A",
+  "email": "nhanvien01@congty.vn",
+  "role": "EMPLOYEE"
+}
+```
+
+- `username`: 3–32 ký tự, chỉ chữ/số/`.`/`_`/`-`; unique.
+- `password`: 6–128 ký tự; server băm PBKDF2 trước khi ghi MySQL.
+- `fullName`: bắt buộc, tối đa 100 ký tự.
+- `email`: bắt buộc, đúng định dạng, unique.
+- `role`: tùy chọn; **mọi tài khoản tự đăng ký đều lưu `EMPLOYEE`**. Gửi `ADMIN` bị từ chối `400`; các role khác bị bỏ qua.
+
+**Response thành công — `201 Created`:**
+
+```json
+{"message":"Dang ky thanh cong","userId":7}
+```
+
+**Lỗi:**
+
+| Trường hợp | Status | Body |
+|---|---|---|
+| Thiếu trường bắt buộc | `400` | `{"error":"Thieu username, password, fullName hoac email"}` |
+| Email sai định dạng | `400` | `{"error":"Email khong dung dinh dang"}` |
+| Mật khẩu < 6 ký tự | `400` | `{"error":"Mat khau phai tu 6 den 128 ky tu"}` |
+| Tự đăng ký ADMIN | `400` | `{"error":"Khong duoc tu dang ky tai khoan ADMIN"}` |
+| Trùng username | `409` | `{"error":"Username da ton tai"}` |
+| Trùng email | `409` | `{"error":"Email da duoc su dung"}` |
+
+**Luồng client:** cả web và desktop validate phía client → gửi HTTP `POST` JSON → hiển thị thông báo lỗi rõ ràng hoặc thông báo thành công → quay lại form đăng nhập với `username` được điền sẵn.
+
+> Đã kiểm thử thật trên MariaDB 3307: đăng ký mới trả `201` + `userId`, đăng nhập lại trả `200`, bản ghi trong MySQL có `role=EMPLOYEE` và mật khẩu dạng `pbkdf2_sha256$...`; trùng username/email trả `409`; thiếu password/email sai trả `400`.
 
 ### 6.2. Chấm công
 
@@ -697,7 +762,9 @@ erDiagram
 
 <a id="chay"></a>
 
-## 7. Cài đặt & chạy chương trình
+---
+
+## 7. 🛠️ CÀI ĐẶT & CHẠY CHƯƠNG TRÌNH
 
 > Phần này hướng dẫn từ máy trắng đến lúc mở được giao diện. Nếu chỉ muốn chạy nhanh, dùng [⚡ Chạy thử trong 5 phút](#quick-start); phần dưới giải thích từng bước và cách xử lý lỗi.
 
@@ -705,7 +772,7 @@ erDiagram
 
 | Thành phần | Bắt buộc | Phiên bản / ghi chú |
 |---|:---:|---|
-| **JDK** | ✅ | 17+ (khuyến nghị 21), phải có cả `java` và `javac` |
+| **JDK** | Required | Java 17 for web headless; Java 21 for JavaFX Dashboard/Desktop; install both `java` and `javac` |
 | **MySQL / MariaDB** | ✅ | MySQL 8+ hoặc MariaDB 10.4+; XAMPP dùng cổng `3307` |
 | **MySQL Connector/J** | ✅ | Đã có tại `lib/mysql-connector-j-26.7.0.jar` |
 | **Trình duyệt** | ✅ | Chrome, Edge hoặc Firefox |
@@ -764,7 +831,20 @@ Kiểm tra database đã tạo:
 mysql -h 127.0.0.1 -P 3307 -u root -p -e "USE chamcong_db; SHOW TABLES;"
 ```
 
-Kỳ vọng có **6 bảng**: `users`, `face_profiles`, `chamcong`, `leave_requests`, `work_shifts`, `work_notes`.
+Kỳ vọng có **10 bảng**:
+
+```text
+users, face_profiles, face_challenges, face_sessions, face_tokens,
+face_verification_logs, chamcong, leave_requests, work_shifts, work_notes
+```
+
+Nếu database đã import từ bản cũ (chưa có `users.id`, `users.email`, role `EMPLOYEE`), chạy migration một lần:
+
+```powershell
+mysql -h 127.0.0.1 -P 3307 -u root chamcong_db < database/migration_register.sql
+```
+
+> File `chamcong_db.sql` là bản cài mới đầy đủ; `migration_register.sql` chỉ dùng để nâng cấp database cũ.
 
 > ⚠️ File SQL có `DROP DATABASE chamcong_db` — **chạy lại sẽ xoá dữ liệu hiện có**. Sao lưu trước nếu cần.
 
@@ -791,35 +871,34 @@ java -Dchamcong.db.url="jdbc:mysql://127.0.0.1:3306/chamcong_db?useUnicode=true&
 
 #### Cách A — Headless, chỉ chạy web (khuyến nghị)
 
-Không cần JavaFX. Cách này compile toàn bộ server + controller + DAO, bỏ hai file giao diện desktop:
+Không cần JavaFX. Cách này compile server + controller + DAO + model + util, bỏ hai file giao diện desktop và `ServerApp`:
 
 ```powershell
+Remove-Item -Recurse -Force bin -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force bin | Out-Null
 
 Get-ChildItem -Recurse -Filter *.java src |
   Where-Object { $_.FullName -notmatch '\\client\\' -and $_.Name -ne 'ServerApp.java' } |
-  ForEach-Object FullName | Set-Content -Encoding ascii sources.txt
+  ForEach-Object FullName | Set-Content -Encoding ascii sources-server.txt
 
-javac -encoding UTF-8 -d bin -cp "lib\mysql-connector-j-26.7.0.jar" @sources.txt
+javac --release 21 -encoding UTF-8 -d bin -cp "lib\mysql-connector-j-26.7.0.jar" @sources-server.txt
 ```
-
-Nếu compile thành công, trong `bin/` sẽ có các package `com/httpchamcong/...` và **không có lỗi** `package javafx... does not exist`.
 
 #### Cách B — Full, có JavaFX Dashboard + Desktop Client
 
 Cần JavaFX SDK đúng đường dẫn. Chạy trong **Command Prompt (cmd)** vì dùng dấu `^` nối dòng:
 
 ```bat
-dir /s /b src\*.java > sources.txt
+dir /s /b src\*.java > sources-all.txt
 
-javac -encoding UTF-8 -d bin ^
+javac --release 21 -encoding UTF-8 -d bin ^
   --module-path "lib\javafx-sdk-21.0.5\lib" ^
   --add-modules javafx.controls,javafx.fxml ^
   -cp "lib\mysql-connector-j-26.7.0.jar;lib\ikonli-core-12.3.1.jar;lib\ikonli-javafx-12.3.1.jar;lib\ikonli-fontawesome5-pack-12.3.1.jar;lib\ikonli-fontawesome-pack-12.3.1.jar" ^
-  @sources.txt
+  @sources-all.txt
 ```
 
-Hoặc chạy [`run.bat`](run.bat): script tự compile, mở Server Dashboard, mở Desktop Client và mở trình duyệt. `run.bat` **bắt buộc có JavaFX SDK**.
+[`run.bat`](run.bat) tạo **cả hai** danh sách `sources-all.txt` và `sources-server.txt`, compile full rồi **chỉ mở Server Dashboard**. Script **không** tự bật ServerSocket/MySQL, **không** tự mở client — người dùng bấm **BẬT SERVER** trên UI. `run.bat` bắt buộc có JavaFX SDK.
 
 ### 7.6. Chạy server
 
@@ -834,7 +913,7 @@ java -cp "bin;lib/mysql-connector-j-26.7.0.jar" com.httpchamcong.server.HttpSock
 Log khởi động mong đợi:
 
 ```text
-[SERVER] Started on port 2020 with 20 threads
+[SERVER] Started on port 2020 with 50 threads
 [WEB] http://localhost:2020/  (web root: .../web)
 ```
 
@@ -846,7 +925,7 @@ java --module-path "lib/javafx-sdk-21.0.5/lib" --add-modules javafx.controls,jav
   com.httpchamcong.server.ServerApp
 ```
 
-→ bấm **START SERVER**, hoặc thêm `--autostart` để server tự chạy ngay.
+→ bấm **BẬT SERVER** để mở `ServerSocket` TCP + kết nối MySQL. Server Dashboard mở ở trạng thái **SERVER: OFF / DB: Disconnected** và **không** tự kết nối database. Nút **TẮT SERVER** đóng cổng TCP, đóng các kết nối keep-alive và ngắt DB.
 
 **Cách C — JavaFX Desktop Client (legacy/demo, tự build HTTP request bằng socket):**
 
@@ -863,6 +942,17 @@ java -Dchamcong.server.host=192.168.1.100 -Dchamcong.server.port=2020 ...
 ```
 
 > Server luôn lắng nghe cổng **2020** (`HttpSocketServer.PORT`). Chỉ chạy **một** tiến trình server trên máy để tránh `Address already in use`.
+
+#### 7.6.1. Trạng thái Server OFF (bắt buộc của đồ án)
+
+Khi mới mở Dashboard hoặc sau khi bấm **TẮT SERVER**:
+
+- **Không** có `ServerSocket`, cổng `2020` không listen → client gọi API nhận **Connection Refused**.
+- `DBConnection` chưa `initialize()` → mọi `getConnection()` ném `SQLException`, nên **không có truy vấn MySQL** nào chạy.
+- Không có dữ liệu giả/in-memory được trả về.
+- Dashboard hiển thị **SERVER: OFF**, **DB: Disconnected**, `Clients: 0`.
+
+`run.bat` chỉ compile và mở Dashboard; **không** truyền `--autostart`, không tự gọi `server.start()`.
 
 ### 7.7. Mở web client & đăng nhập
 
@@ -881,7 +971,7 @@ Web client được phục vụ bởi chính server Java — **không cần Apac
 | ptdung | `12345678` | USER | Phạm Thị Dung | Phòng Nhân sự |
 | vmduc | `12345678` | USER | Võ Minh Đức | Phòng Chăm sóc khách hàng |
 
-> Mật khẩu đang lưu **plaintext** trong DB demo — đây là hạn chế có chủ đích, cần băm bằng BCrypt/PBKDF2/Argon2 nếu triển khai thật.
+> Mật khẩu demo `12345678` đã được băm **PBKDF2-HMAC-SHA256** (`pbkdf2_sha256$iterations$salt$hash`) trong `database/chamcong_db.sql`; không còn plaintext. Nếu database cũ còn plaintext, lần đăng nhập đầu tiên sẽ tự nâng cấp hash. Session token có **TTL 12 giờ**.
 
 > **FaceID trên LAN:** `getUserMedia()` chỉ hoạt động trong **secure context** (`localhost` hoặc HTTPS). Nếu mở `http://192.168.x.x:2020/`, một số trình duyệt sẽ chặn camera. Khi demo LAN, dùng `localhost` trên máy server hoặc cấu hình HTTPS/reverse proxy.
 
@@ -925,24 +1015,26 @@ taskkill /PID <PID> /F
 | Mở trang web bị `404` | Sai thư mục làm việc | Chạy lệnh tại thư mục gốc project, hoặc đặt `-Dchamcong.web.dir=...` |
 | Camera FaceID không mở | Trang chạy HTTP LAN, không phải secure context | Dùng `http://localhost:2020/` hoặc cấu hình HTTPS |
 | Đăng nhập sai dù đúng tài khoản | DB chưa có dữ liệu mẫu | Import lại `database/chamcong_db.sql` |
-| `UnsupportedClassVersionError` | JDK quá cũ | Nâng lên JDK 17+ rồi compile lại |
+| `UnsupportedClassVersionError` | `bin/` contains classes built by a newer JDK (class 69 requires Java 25; class 65 requires Java 21) | Delete `bin/`, use a matching JDK, and rebuild with section 7.5; check `java -version` and `javac -version` |
 
 ---
 
 <a id="kiem-thu"></a>
 
-## 8. Kiểm thử raw-socket & bằng chứng
+---
+
+## 8. 🧪 KIỂM THỬ RAW-SOCKET & BẰNG CHỨNG
 
 ### 8.1. Kết quả
 
 ```text
 === HttpSocketChamCong - Raw HTTP/1.1 compliance ===
 ...
-RESULT: 36 / 36 passed
+RESULT: 47 / 47 passed
 ```
 
-- **Thời điểm:** 2026-12-11
-- **Môi trường:** Windows, Java 17+, MariaDB 10.4 (cổng 3307), server `127.0.0.1:2020`
+- **Thời điểm:** 2026-12-15
+- **Môi trường:** Windows, Java 21, MariaDB 10.4 (cổng 3307), server `127.0.0.1:2020`
 - **Công cụ:** [`docs/http-test.ps1`](docs/http-test.ps1) — dùng `TcpClient`, gửi byte thô, **không dùng thư viện HTTP**.
 
 ### 8.2. Nhóm test tiêu biểu
@@ -957,6 +1049,8 @@ RESULT: 36 / 36 passed
 | Static file | 3 | HTML, CSS, path traversal `404` |
 | Keep-alive | 3 | 2 request trên cùng socket, `Connection: keep-alive` |
 | FaceID gate | 3 | Check-in/out thiếu token `400`, face status + threshold `0.58` |
+| Đăng ký & MySQL | 7 | `201 + userId`, login lại `200/EMPLOYEE`, trùng username/email `409`, thiếu password/email sai/role ADMIN `400` |
+| Method lạ / timeout / target | 4 | `TRACE 501`, `401 + WWW-Authenticate`, body timeout 10s `400`, absolute-form `400` |
 
 ### 8.3. Chạy lại
 
@@ -968,7 +1062,7 @@ java -cp "bin;lib/mysql-connector-j-26.7.0.jar" com.httpchamcong.server.HttpSock
 powershell -NoProfile -ExecutionPolicy Bypass -File docs\http-test.ps1
 ```
 
-Kỳ vọng: `RESULT: 36 / 36 passed`.
+Kỳ vọng: `RESULT: 47 / 47 passed`.
 
 ### 8.4. Bằng chứng trên giao diện
 
@@ -981,7 +1075,9 @@ Kỳ vọng: `RESULT: 36 / 36 passed`.
 
 <a id="demo"></a>
 
-## 9. Kịch bản demo khi bảo vệ
+---
+
+## 9. 🎙️ KỊCH BẢN DEMO KHI BẢO VỆ
 
 > Mục tiêu: trong **8–10 phút**, chứng minh cả **nghiệp vụ chạy thật** và **giao thức tự cài đặt** — không chỉ đọc slide.
 
@@ -998,12 +1094,12 @@ Kỳ vọng: `RESULT: 36 / 36 passed`.
 
 | Thời lượng | Thao tác | Điểm cần chốt |
 |---|---|---|
-| 0:00–1:00 | Chạy server headless, chỉ vào log khởi động | `ServerSocket` bind cổng `2020`, pool **20 thread** |
+| 0:00–1:00 | Chạy server headless, chỉ vào log khởi động | `ServerSocket` bind cổng `2020`, pool **50 thread** |
 | 1:00–2:00 | Đăng nhập `Chamnee`, mở Dashboard | Phân quyền `ADMIN`; dữ liệu lấy từ MySQL qua JDBC |
 | 2:00–4:00 | Đăng nhập `pvkhai`, chấm công FaceID + GPS | Challenge → verify → `faceToken` → check-in; giờ do **server** ghi |
 | 4:00–5:00 | Xem lịch sử, trạng thái `WORKING`, xuất CSV | Nghiệp vụ một lần/ngày; CSV đúng MIME + `Content-Disposition` |
 | 5:00–6:00 | Gửi đơn nghỉ, quay lại `ADMIN` duyệt | Trạng thái `PENDING` → `APPROVED`, phân quyền route admin |
-| 6:00–7:30 | Chạy `docs/http-test.ps1` | **36/36 passed**; log raw request/response |
+| 6:00–7:30 | Chạy `docs/http-test.ps1` | **47/47 passed**; log raw request/response |
 | 7:30–8:30 | Mở Server Dashboard → Live Log / Live JSON | Thấy `[TCP]`, parse HTTP, status code và `X-Request-Trace` |
 | 8:30–9:00 | Chốt lại kiến trúc và giới hạn | Nêu rõ phần tự viết, phần chưa làm (TLS, chunked…) |
 
@@ -1019,13 +1115,15 @@ Kỳ vọng: `RESULT: 36 / 36 passed`.
 | Mạng LAN không vào được | Kiểm tra firewall cổng `2020`, dùng đúng IP `ipconfig`, thử `ping` |
 | MySQL lỗi | Chạy lại MySQL, kiểm tra cổng `3307/3306`, import lại DB |
 | Cổng 2020 bị chiếm | `netstat -ano \| findstr :2020` → `taskkill /PID <PID> /F` |
-| Không kịp chạy test | Mở sẵn kết quả `36/36` trong `docs/HTTP_AUDIT.md` và ảnh chụp màn hình |
+| Không kịp chạy test | Mở sẵn kết quả `47/47` trong `docs/HTTP_AUDIT.md` và ảnh chụp màn hình |
 
 ---
 
 <a id="bao-ve"></a>
 
-## 10. Bộ câu hỏi bảo vệ chuyên sâu
+---
+
+## 10. 💡 BỘ CÂU HỎI BẢO VỆ CHUYÊN SÂU
 
 <details>
 <summary><strong>1. Vì sao gọi đây là đồ án Lập trình mạng, không chỉ là ứng dụng web?</strong></summary>
@@ -1090,7 +1188,7 @@ Dùng `Executors.newFixedThreadPool(20)` và blocking I/O: tối đa 20 request 
 <details>
 <summary><strong>11. HTTP vốn stateless, vậy đăng nhập được duy trì thế nào?</strong></summary>
 
-Sau `POST /api/login`, server tạo token UUID và lưu `token → User` trong `SessionManager` (bộ nhớ). Client gửi `Authorization: Bearer <token>` (hoặc `X-Session-Token`) ở các request sau. Server tra token để xác thực. Đây là state phía server, không phải HTTP tự duy trì. Hạn chế: token mất khi restart, chưa có TTL/thu hồi tự động.
+Sau `POST /api/login`, server tạo token UUID và lưu `token → User` trong `SessionManager` (bộ nhớ) với **TTL 12 giờ**. Client gửi `Authorization: Bearer <token>` (hoặc `X-Session-Token`) ở các request sau. Server tra token để xác thực; token hết hạn bị xoá và trả `401`. Đây là state phía server, không phải HTTP tự duy trì. Hạn chế: token mất khi restart server; chưa có refresh token/lưu Redis.
 </details>
 
 <details>
@@ -1120,7 +1218,7 @@ Server mở `Connection` qua `DriverManager`, dùng `PreparedStatement` cho các
 <details>
 <summary><strong>16. Làm sao chứng minh bằng chứng giao thức khi bảo vệ?</strong></summary>
 
-Mở Server Dashboard → **Live Log** để thấy log `[TCP] Accepted`, `[HTTP] Parsing Request`, `[REQUEST] ... -> 200`; tab **Live JSON** hiển thị raw response; header `X-Request-Trace` chứa request thô đã che token. Ngoài ra chạy `docs/http-test.ps1` để gửi byte thô bằng `TcpClient` và nhận kết quả `36/36`.
+Mở Server Dashboard → **Live Log** để thấy log `[TCP] Accepted`, `[HTTP] Parsing Request`, `[REQUEST] ... -> 200`; tab **Live JSON** hiển thị raw response; header `X-Request-Trace` chứa request thô đã che token. Ngoài ra chạy `docs/http-test.ps1` để gửi byte thô bằng `TcpClient` và nhận kết quả `47/47`.
 </details>
 
 <details>
@@ -1133,7 +1231,9 @@ Chạy JavaFX Desktop Client (`ClientApp` + `SocketHttpClient`): client tự m�
 
 <a id="giao-dien"></a>
 
-## 11. Giao diện
+---
+
+## 11. 🖥️ GIAO DIỆN
 
 Giao diện dùng palette **Ocean Emerald**: xanh biển sâu + ngọc lục bảo + vàng amber, **không dùng tím/violet/magenta**. Có light/dark mode, responsive desktop/tablet/mobile, card thống kê, bảng dữ liệu, modal, toast và hiệu ứng chuyển động nhẹ.
 
@@ -1155,7 +1255,9 @@ Giao diện dùng palette **Ocean Emerald**: xanh biển sâu + ngọc lục b�
 
 <a id="cau-truc"></a>
 
-## 12. Cấu trúc project
+---
+
+## 12. 📁 CẤU TRÚC PROJECT
 
 ```text
 HttpSocketChamCong/
@@ -1196,7 +1298,7 @@ HttpSocketChamCong/
 ├── docs/
 │   ├── assets/banner.svg             # Hero banner của README
 │   ├── HTTP_AUDIT.md                 # Ma trận tuân thủ HTTP/1.1
-│   ├── http-test.ps1                 # 36 test raw-socket
+│   ├── http-test.ps1                 # 47 test raw-socket
 │   └── screenshots/
 ├── lib/                              # JDBC, JavaFX, Ikonli
 ├── bin/                              # Bytecode sau khi compile
@@ -1208,13 +1310,15 @@ HttpSocketChamCong/
 
 <a id="han-che"></a>
 
-## 13. Hạn chế & hướng phát triển
+---
+
+## 13. 🚀 HẠN CHẾ & HƯỚNG PHÁT TRIỂN
 
 | # | Hạn chế hiện tại | Hướng khắc phục |
 |---|---|---|
 | 1 | Không TLS/HTTPS | Thêm `SSLServerSocket` hoặc reverse proxy TLS |
-| 2 | Mật khẩu plaintext | Băm bằng BCrypt/PBKDF2/Argon2 + salt |
-| 3 | Token session trong bộ nhớ, chưa TTL | Thêm TTL, refresh token, lưu Redis/DB |
+| 2 | Mật khẩu plaintext (DB cũ) | Đã băm **PBKDF2-HMAC-SHA256 + salt**; tự nâng cấp hash cũ khi login |
+| 3 | Token session trong bộ nhớ | Đã thêm **TTL 12 giờ**; hướng nâng cấp: refresh token, Redis/DB |
 | 4 | Chưa rate-limit / chống brute-force | Giới hạn theo IP/user, exponential backoff |
 | 5 | Không hỗ trợ chunked request | Cài chunked parser hoặc yêu cầu `Content-Length` |
 | 6 | Không pipelining, blocking I/O | NIO/Netty hoặc virtual threads (Java 21) |
@@ -1229,7 +1333,9 @@ HttpSocketChamCong/
 
 <a id="tac-gia"></a>
 
-## 14. Tác giả & license
+---
+
+## 14. 👥 TÁC GIẢ & LICENSE
 
 **Nguyễn Thị Bích Trâm**
 

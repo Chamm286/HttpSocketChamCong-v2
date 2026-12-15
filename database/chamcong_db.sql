@@ -20,15 +20,19 @@ USE chamcong_db;
 -- 1. USERS — nhân sự + phân quyền
 -- ============================================================
 CREATE TABLE users (
+    id         BIGINT       NOT NULL AUTO_INCREMENT,
     username   VARCHAR(50)  NOT NULL,
     password   VARCHAR(255) NOT NULL,
     full_name  VARCHAR(100) NOT NULL,
-    role       ENUM('ADMIN', 'USER') NOT NULL DEFAULT 'USER',
+    email      VARCHAR(120) NULL,
+    role       ENUM('ADMIN', 'USER', 'EMPLOYEE') NOT NULL DEFAULT 'EMPLOYEE',
     department VARCHAR(100) NULL,
     phone      VARCHAR(20)  NULL,
     avatar_url VARCHAR(255) NULL,
     created_at TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    PRIMARY KEY (username)
+    PRIMARY KEY (username),
+    UNIQUE KEY uq_users_id (id),
+    UNIQUE KEY uq_users_email (email)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ============================================================
@@ -45,6 +49,101 @@ CREATE TABLE face_profiles (
     CONSTRAINT fk_face_user
         FOREIGN KEY (username) REFERENCES users(username)
         ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ============================================================
+-- 1.2. FACE CHALLENGES — challenge một lần, lưu MySQL
+--      (thay cho ConcurrentHashMap trong bản cũ)
+-- ============================================================
+CREATE TABLE face_challenges (
+    id           VARCHAR(36)  NOT NULL,
+    username     VARCHAR(50)  NOT NULL,
+    action       VARCHAR(16)  NOT NULL,
+    status       VARCHAR(16)  NOT NULL DEFAULT 'WAITING',
+    created_at   TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    expires_at   TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    consumed_at  TIMESTAMP    NULL,
+    client_ip    VARCHAR(64)  NULL,
+    user_agent   VARCHAR(255) NULL,
+    PRIMARY KEY (id),
+    INDEX idx_face_challenge_user (username, action),
+    INDEX idx_face_challenge_expiry (expires_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ============================================================
+-- 1.3. FACE TOKENS — faceToken một lần + điểm khớp/liveness/ảnh
+-- ============================================================
+CREATE TABLE face_tokens (
+    token        VARCHAR(36)  NOT NULL,
+    username     VARCHAR(50)  NOT NULL,
+    action       VARCHAR(16)  NOT NULL,
+    score        DOUBLE       NULL,
+    liveness     DOUBLE       NULL,
+    image        MEDIUMTEXT   NULL,
+    status       VARCHAR(16)  NOT NULL DEFAULT 'ISSUED',
+    created_at   TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    expires_at   TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    consumed_at  TIMESTAMP    NULL,
+    client_ip    VARCHAR(64)  NULL,
+    user_agent   VARCHAR(255) NULL,
+    PRIMARY KEY (token),
+    INDEX idx_face_token_user (username, action),
+    INDEX idx_face_token_expiry (expires_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ============================================================
+-- 1.4. FACE SESSIONS — phiên quét camera của Desktop Client
+-- ============================================================
+CREATE TABLE face_sessions (
+    id           VARCHAR(36)  NOT NULL,
+    username     VARCHAR(50)  NOT NULL,
+    action       VARCHAR(16)  NOT NULL,
+    challenge_id VARCHAR(36)  NULL,
+    status       VARCHAR(16)  NOT NULL DEFAULT 'WAITING',
+    message      VARCHAR(512) NULL,
+    score        DOUBLE       NULL,
+    distance     DOUBLE       NULL,
+    face_token   VARCHAR(36)  NULL,
+    created_at   TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    expires_at   TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    completed_at TIMESTAMP    NULL,
+    client_ip    VARCHAR(64)  NULL,
+    user_agent   VARCHAR(255) NULL,
+    PRIMARY KEY (id),
+    INDEX idx_face_session_user (username, action),
+    INDEX idx_face_session_expiry (expires_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ============================================================
+-- 1.5. FACE VERIFICATION LOGS — nhật ký FaceID + metadata HTTP/1.1
+--      Phục vụ đối chiếu báo cáo Lập trình mạng.
+-- ============================================================
+CREATE TABLE face_verification_logs (
+    id            BIGINT       NOT NULL AUTO_INCREMENT,
+    username      VARCHAR(50)  NULL,
+    action        VARCHAR(16)  NULL,
+    event         VARCHAR(48)  NOT NULL,
+    result        VARCHAR(16)  NOT NULL DEFAULT 'INFO',
+    message       VARCHAR(512) NULL,
+    score         DOUBLE       NULL,
+    distance      DOUBLE       NULL,
+    liveness      DOUBLE       NULL,
+    detection     DOUBLE       NULL,
+    challenge_id  VARCHAR(36)  NULL,
+    session_id    VARCHAR(36)  NULL,
+    face_token    VARCHAR(36)  NULL,
+    http_method   VARCHAR(10)  NULL,
+    http_path     VARCHAR(255) NULL,
+    http_version  VARCHAR(10)  NULL,
+    status_code   INT          NULL,
+    remote_addr   VARCHAR(64)  NULL,
+    user_agent    VARCHAR(255) NULL,
+    keep_alive    TINYINT(1)   NULL,
+    request_trace MEDIUMTEXT   NULL,
+    created_at    TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    INDEX idx_face_log_user (username, created_at),
+    INDEX idx_face_log_event (event, created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ============================================================
@@ -129,15 +228,16 @@ CREATE TABLE work_notes (
 
 -- ============================================================
 -- DỮ LIỆU MẪU — TÊN THẬT
--- Mật khẩu demo dùng plain text để dễ test đồ án.
+-- Mật khẩu demo: 12345678 (đã băm PBKDF2-HMAC-SHA256, không plaintext).
+-- Tài khoản tự đăng ký mới luôn có role EMPLOYEE.
 -- ============================================================
 INSERT INTO users (username, password, full_name, role, department, phone, avatar_url) VALUES
-('Chamnee',   '12345678',   'Nguyễn Thị Bích Trâm',       'ADMIN', 'Phòng Kỹ thuật',          '0901 234 567', 'https://ui-avatars.com/api/?name=Nguyen+Thi+Bich+Tram&background=0f4c75&color=fff'),
-('pvkhai',  '12345678', 'Phan Văn Khải',        'USER',  'Phòng Kỹ thuật',          '0912 345 678', 'https://ui-avatars.com/api/?name=Phan+Van+Khai&background=0f766e&color=fff'),
-('ttbtram', '12345678', 'Trần Thị Bích Trâm',   'USER',  'Phòng Kinh doanh',        '0923 456 789', 'https://ui-avatars.com/api/?name=Tran+Thi+Bich+Tram&background=115e59&color=fff'),
-('lhcuong', '12345678', 'Lê Hoàng Cường',       'USER',  'Phòng Kỹ thuật',          '0934 567 890', 'https://ui-avatars.com/api/?name=Le+Hoang+Cuong&background=0b3b5c&color=fff'),
-('ptdung',  '12345678', 'Phạm Thị Dung',        'USER',  'Phòng Nhân sự',           '0945 678 901', 'https://ui-avatars.com/api/?name=Pham+Thi+Dung&background=0f766e&color=fff'),
-('vmduc',   '12345678', 'Võ Minh Đức',          'USER',  'Phòng Chăm sóc khách hàng','0956 789 012', 'https://ui-avatars.com/api/?name=Vo+Minh+Duc&background=082f49&color=fff');
+('Chamnee',   'pbkdf2_sha256$120000$j2KddQZmTq/mBzq3zZtuCQ==$D3WPpVOmxv73w644tx6Btri9d25CXLBkV3jN/u+zv+U=',   'Nguyễn Thị Bích Trâm',       'ADMIN', 'Phòng Kỹ thuật',          '0901 234 567', 'https://ui-avatars.com/api/?name=Nguyen+Thi+Bich+Tram&background=0f4c75&color=fff'),
+('pvkhai',  'pbkdf2_sha256$120000$mtjCWjcvQfQhEYLqMA2H3g==$6dOAs/sm/I4cc7GBJcpqoTqcwHIG2QadqoZaGteLXZg=', 'Phan Văn Khải',        'USER',  'Phòng Kỹ thuật',          '0912 345 678', 'https://ui-avatars.com/api/?name=Phan+Van+Khai&background=0f766e&color=fff'),
+('ttbtram', 'pbkdf2_sha256$120000$or7bLSaTb3XFkkLddH0KUA==$1ICJcFn9mIl2h3eFV8o0M2HP5k+/10Nv8SFde63EcOU=', 'Trần Thị Bích Trâm',   'USER',  'Phòng Kinh doanh',        '0923 456 789', 'https://ui-avatars.com/api/?name=Tran+Thi+Bich+Tram&background=115e59&color=fff'),
+('lhcuong', 'pbkdf2_sha256$120000$jWYqgm874ZFQWTejKcyyFw==$4Xn6aaf3inp+giGDSlw/HaMgg7ztSmTWUMmk1Ohkx1I=', 'Lê Hoàng Cường',       'USER',  'Phòng Kỹ thuật',          '0934 567 890', 'https://ui-avatars.com/api/?name=Le+Hoang+Cuong&background=0b3b5c&color=fff'),
+('ptdung',  'pbkdf2_sha256$120000$apu+3DEiTv4lGDCEvMUmLw==$EJUGVbGndBiAf8AXYraiHlfzjAvK6fU4UdmTK61qTwc=', 'Phạm Thị Dung',        'USER',  'Phòng Nhân sự',           '0945 678 901', 'https://ui-avatars.com/api/?name=Pham+Thi+Dung&background=0f766e&color=fff'),
+('vmduc',   'pbkdf2_sha256$120000$CJYB3U1YZyCSCWW3h14kCA==$P71Yb++vPiF29d0i2Oki3kqp7J763Kej7YQ5PyiofLo=', 'Võ Minh Đức',          'USER',  'Phòng Chăm sóc khách hàng','0956 789 012', 'https://ui-avatars.com/api/?name=Vo+Minh+Duc&background=082f49&color=fff');
 
 -- ============================================================
 -- CHẤM CÔNG 7 NGÀY GẦN NHẤT (tính cả hôm nay)

@@ -25,6 +25,8 @@ const state = {
   timers: [],
   historyView: null,
   currentPage: '',
+  httpLog: [],
+  lastAttendanceTrace: null,
 };
 
 try {
@@ -41,6 +43,9 @@ function persistSession(token, user) {
 function clearSession() {
   state.token = '';
   state.user = null;
+  state.historyView = null;
+  adminStatsRange = 'all';
+  userStatsRange = 'all';
   sessionStorage.removeItem('cc.token');
   sessionStorage.removeItem('cc.user');
 }
@@ -59,20 +64,54 @@ async function api(path, { method = 'GET', body } = {}) {
   const headers = {};
   if (state.token) headers.Authorization = `Bearer ${state.token}`;
   if (body !== undefined) headers['Content-Type'] = 'application/json; charset=UTF-8';
+  const requestText = body !== undefined ? JSON.stringify(body) : '';
+  const startTime = nowMs();
 
   let res;
   try {
     res = await fetch(path, {
       method: httpMethod,
       headers,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      body: body !== undefined ? requestText : undefined,
       cache: 'no-store',
     });
   } catch (err) {
+    recordHttpExchange({
+      method: httpMethod,
+      path,
+      status: 0,
+      statusText: 'TCP connection failed',
+      protocol: 'HTTP/1.1 over TCP',
+      duration: Math.round(nowMs() - startTime),
+      requestBytes: textBytes(requestText),
+      responseBytes: 0,
+      headers: {},
+      trace: '',
+      error: err?.message || 'Network error',
+      at: new Date().toISOString(),
+    });
     throw new ApiError('Không thể kết nối tới máy chủ. Kiểm tra server đang chạy.', 0, null);
   }
 
   const text = await res.text();
+  const responseHeaders = {};
+  try { res.headers.forEach((v, k) => { responseHeaders[k] = v; }); } catch {}
+  const trace = decodeBase64Utf8(res.headers.get('x-request-trace') || '');
+  const exchange = {
+    method: httpMethod,
+    path,
+    status: res.status,
+    statusText: res.statusText,
+    protocol: res.headers.get('x-protocol') || 'HTTP/1.1',
+    duration: Math.round(nowMs() - startTime),
+    requestBytes: textBytes(requestText),
+    responseBytes: textBytes(text),
+    headers: responseHeaders,
+    trace,
+    at: new Date().toISOString(),
+  };
+  recordHttpExchange(exchange);
+
   let data = null;
   if (text) {
     try { data = JSON.parse(text); }
@@ -84,9 +123,133 @@ async function api(path, { method = 'GET', body } = {}) {
     throw new ApiError('Phiên đăng nhập đã hết hạn', 401, data);
   }
   if (!res.ok) {
-    throw new ApiError(data?.error || `Lỗi ${res.status} ${res.statusText}`, res.status, data);
+    const error = new ApiError(data?.error || `Lỗi ${res.status} ${res.statusText}`, res.status, data);
+    error.exchange = exchange;
+    throw error;
   }
   return data;
+}
+
+/* ---------------- Network protocol evidence ---------------- */
+const FACE_TRACE_PATHS = new Set([
+  '/api/face/status',
+  '/api/face/challenge',
+  '/api/face/verify',
+  '/api/checkin',
+  '/api/checkout',
+  '/api/face/desktop/start',
+  '/api/face/desktop/verify',
+]);
+
+const nowMs = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+
+function textBytes(text) {
+  const value = String(text ?? '');
+  try { return new TextEncoder().encode(value).length; }
+  catch { return value.length; }
+}
+
+function decodeBase64Utf8(value) {
+  if (!value) return '';
+  try {
+    const binary = atob(value);
+    const bytes = Uint8Array.from(binary, c => c.charCodeAt(0));
+    return new TextDecoder('utf-8').decode(bytes);
+  } catch { return ''; }
+}
+
+function recordHttpExchange(entry) {
+  state.httpLog.push(entry);
+  if (state.httpLog.length > 80) {
+    state.httpLog.splice(0, state.httpLog.length - 80);
+  }
+  window.dispatchEvent(new CustomEvent('cc:http', { detail: entry }));
+}
+
+function faceExchanges(since = 0) {
+  return state.httpLog.slice(since).filter(e => {
+    const path = String(e.path || '').split('?')[0];
+    return FACE_TRACE_PATHS.has(path);
+  });
+}
+
+function fmtBytes(n) {
+  const value = Number(n) || 0;
+  if (value < 1024) return `${value} B`;
+  if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} KB`;
+  return `${(value / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function netStatusClass(e) {
+  return e.status >= 200 && e.status < 400 ? 'ok' : 'err';
+}
+
+function netRowHtml(e) {
+  const code = e.status ? `${e.status} ${e.statusText || ''}`.trim() : 'TCP lỗi';
+  return `<div class="net-step ${netStatusClass(e)}">
+    <span class="net-method">${esc(e.method || 'GET')}</span>
+    <span class="net-path">${esc(e.path || '')}</span>
+    <span class="net-code">${esc(code)}</span>
+    <span class="net-timing">${e.duration || 0} ms · ${fmtBytes(e.responseBytes)}</span>
+  </div>`;
+}
+
+function renderNetEvidence(root, since = 0) {
+  const panel = $('#net-evidence', root);
+  if (!panel) return;
+  const rows = faceExchanges(since);
+  const last = rows[rows.length - 1];
+  const summary = $('#net-summary', root);
+  const storage = $('#net-storage', root);
+  const steps = $('#net-steps', root);
+  const traceEl = $('#net-trace', root);
+
+  if (summary) {
+    summary.textContent = last
+      ? `HTTP/1.1 · ${last.headers.connection || 'keep-alive'} · ${last.duration} ms`
+      : 'HTTP/1.1 over TCP · chưa có request';
+  }
+  if (steps) {
+    steps.innerHTML = rows.length
+      ? rows.map(netRowHtml).join('')
+      : '<div class="net-empty">Chưa có request FaceID.</div>';
+  }
+  if (storage) {
+    const s = state.lastFaceStorage;
+    storage.textContent = s
+      ? `Lưu trữ: ${s.storage || 'MySQL'} · ${s.persistence || 'face_challenges, face_tokens, face_sessions, face_verification_logs'}`
+      : 'Lưu trữ: MySQL · challenge/token/session/audit ghi trực tiếp database';
+  }
+  if (traceEl) {
+    const traced = [...rows].reverse().find(e => e.trace);
+    traceEl.textContent = traced ? traced.trace : 'Chưa có X-Request-Trace.';
+  }
+}
+
+function protocolEvidenceCard() {
+  const rows = Array.isArray(state.lastAttendanceTrace) ? state.lastAttendanceTrace : [];
+  if (!rows.length) return '';
+  const last = rows[rows.length - 1];
+  const trace = [...rows].reverse().find(e => e.trace)?.trace || '';
+  return `
+    <section class="card card-pad" style="margin-top:20px">
+      <div class="card-head">
+        <div>
+          <div class="card-title-row">${icon('info')}<span class="card-title">Bằng chứng giao thức lần chấm công gần nhất</span></div>
+          <div class="card-sub">Request/response HTTP/1.1 thật trên TCP socket · dữ liệu FaceID đã lưu MySQL</div>
+        </div>
+        <span class="badge info">${rows.length} request</span>
+      </div>
+      <div class="net-evidence">
+        <div class="net-evidence-head">
+          <strong>HTTP/1.1 over TCP</strong>
+          <span>${esc(last.headers.connection || 'keep-alive')} · ${last.duration} ms</span>
+        </div>
+        <div class="net-steps">${rows.map(netRowHtml).join('')}</div>
+        <div class="net-storage">Lưu trữ: MySQL · face_challenges, face_tokens, face_sessions, face_verification_logs</div>
+        <pre class="net-trace">${esc(trace || 'X-Request-Trace không có trong response.')}</pre>
+      </div>
+    </section>`;
 }
 
 function handleUnauthorized() {
@@ -113,6 +276,10 @@ function isoToday() { return isoOf(serverNow()); }
 function firstOfMonthISO() {
   const d = serverNow();
   return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-01`;
+}
+function daysAgoISO(days) {
+  const d = serverNow();
+  return isoOf(new Date(d.getFullYear(), d.getMonth(), d.getDate() - days));
 }
 function nowHMSS() {
   const d = serverNow();
@@ -418,8 +585,11 @@ function renderRoute() {
 
   const titleEl = $('#page-title');
   const subEl = $('#page-subtitle');
-  if (titleEl) titleEl.textContent = route.title;
-  if (subEl) subEl.textContent = route.sub;
+  const isAdminStats = key === 'stats' && state.user.role === 'ADMIN';
+  if (titleEl) titleEl.textContent = isAdminStats ? 'Thống kê toàn công ty' : route.title;
+  if (subEl) subEl.textContent = isAdminStats
+    ? 'Tổng hợp chấm công của tất cả nhân viên — đọc trực tiếp từ MySQL'
+    : route.sub;
 
   const page = $('#page');
   page.innerHTML = `
@@ -457,17 +627,41 @@ function pageError(err) {
 }
 
 /* ---------------- Auth flow ---------------- */
-function showLogin(message = '') {
+function showLogin(message = '', success = false) {
   cleanupTimers();
   clearInterval(globalClockTimer);
   document.body.classList.remove('is-admin');
   $('#app-view').hidden = true;
   const loginView = $('#login-view');
   loginView.hidden = false;
-  $('#login-error').textContent = message;
+  const errBox = $('#login-error');
+  errBox.textContent = message;
+  errBox.classList.toggle('is-success', !!success);
+  switchAuthTab('login');
   const hash = location.hash;
   if (hash) history.replaceState(null, '', location.pathname + location.search);
   setTimeout(() => $('#login-username')?.focus(), 60);
+}
+
+/** Chuyển tab Đăng nhập / Đăng ký trong màn hình auth. */
+function switchAuthTab(tab) {
+  const isRegister = tab === 'register';
+  $$('[data-auth-tab]').forEach(btn => {
+    const active = btn.dataset.authTab === (isRegister ? 'register' : 'login');
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-selected', active ? 'true' : 'false');
+  });
+  const loginPane = $('#auth-login-pane');
+  const registerPane = $('#auth-register-pane');
+  if (loginPane) loginPane.hidden = isRegister;
+  if (registerPane) registerPane.hidden = !isRegister;
+  const title = $('#auth-title');
+  const sub = $('#auth-sub');
+  if (title) title.textContent = isRegister ? 'Tạo tài khoản mới' : 'Chào mừng trở lại';
+  if (sub) sub.textContent = isRegister
+    ? 'Đăng ký tài khoản nhân viên để bắt đầu chấm công'
+    : 'Đăng nhập để bắt đầu ngày làm việc';
+  if (isRegister) setTimeout(() => $('#register-username')?.focus(), 50);
 }
 
 function showApp() {
@@ -1035,6 +1229,15 @@ function faceScanMarkup(actionName) {
       <div class="metric-row"><span>Xác thực</span><strong id="face-engine-state">Camera thật + blink liveness</strong></div>
       <div class="metric-row"><span>Ghi nhận</span><strong>Server tự ghi giờ &amp; xác thực faceToken</strong></div>
     </div>
+    <div class="net-evidence" id="net-evidence">
+      <div class="net-evidence-head">
+        <strong>Network Protocol Evidence</strong>
+        <span class="net-summary" id="net-summary">HTTP/1.1 over TCP · chưa có request</span>
+      </div>
+      <div class="net-steps" id="net-steps"><div class="net-empty">Chưa có request FaceID.</div></div>
+      <div class="net-storage" id="net-storage">Lưu trữ: MySQL · challenge/token/session/audit ghi trực tiếp database</div>
+      <pre class="net-trace" id="net-trace">Chưa có X-Request-Trace.</pre>
+    </div>
     <div class="field" style="margin-top:14px">
       <label>Ghi chú (không bắt buộc)</label>
       <div class="input-wrap"><input id="att-note" placeholder="VD: Đi muộn do kẹt xe…" /></div>
@@ -1139,7 +1342,9 @@ async function renderAttendance(root) {
         <span class="badge info">${rows.length} bản ghi</span>
       </div>
       ${historyTable(rows, false)}
-    </section>`;
+    </section>
+
+    ${protocolEvidenceCard()}`;
 
   // Live worked-time + clock
   const tick = () => {
@@ -1158,6 +1363,7 @@ async function renderAttendance(root) {
       const isCheckIn = st !== 'WORKING';
       const actionName = isCheckIn ? 'CHECK-IN' : 'CHECK-OUT';
       const actionCode = isCheckIn ? 'CHECKIN' : 'CHECKOUT';
+      const traceStart = state.httpLog.length;
       const geoPromise = getGeo();
 
       let scanner = null;
@@ -1192,6 +1398,8 @@ async function renderAttendance(root) {
               note,
             },
           });
+          state.lastAttendanceTrace = faceExchanges(traceStart);
+          renderNetEvidence($('#modal-root'), traceStart);
           toast(
             isCheckIn ? 'Check-in thành công' : 'Check-out thành công',
             `FaceID server xác thực · ${g.source === 'gps' ? 'GPS thật' : 'Không có GPS'} · Server ghi nhận lúc ${res.time}`,
@@ -1263,15 +1471,21 @@ async function renderAttendance(root) {
         challengeId = '';
         setConfirm(false, 'Đang quét FaceID...');
         setProgress(6);
-        setStatus('Đang xin challenge và mở camera...');
+        setStatus('Bước 1/3 · GET /api/face/status — kiểm tra dữ liệu FaceID trong MySQL...');
         if (retryBtn) retryBtn.hidden = true;
 
         try {
+          const faceStatus = await api('/api/face/status');
+          state.lastFaceStorage = faceStatus;
+          renderNetEvidence(root, traceStart);
+
+          setStatus('Bước 2/3 · POST /api/face/challenge — xin challenge một lần...');
           const ch = await api('/api/face/challenge', {
             method: 'POST',
             body: { action: actionCode },
           });
           challengeId = ch.challengeId;
+          renderNetEvidence(root, traceStart);
           if (closed) return;
 
           if (!window.FaceEngine) {
@@ -1308,6 +1522,7 @@ async function renderAttendance(root) {
                 });
                 if (closed) return;
                 faceToken = res.faceToken;
+                renderNetEvidence(root, traceStart);
                 try { scanner?.stop(); } catch (e) {}
                 setProgress(100);
                 setStatus(
@@ -1322,6 +1537,7 @@ async function renderAttendance(root) {
                   toast('Đã đăng ký FaceID', 'Lần quét đầu tiên đã lưu mẫu khuôn mặt của bạn.', 'info');
                 }
               } catch (err) {
+                renderNetEvidence(root, traceStart);
                 showError(err);
               }
             },
@@ -1331,7 +1547,10 @@ async function renderAttendance(root) {
           if (!closed && loading) loading.hidden = true;
           if (!closed) setStatus('Camera đã sẵn sàng — nhìn thẳng và chớp mắt.');
         } catch (err) {
-          if (!closed) showError(err);
+          if (!closed) {
+            renderNetEvidence(root, traceStart);
+            showError(err);
+          }
         }
       };
 
@@ -1354,7 +1573,7 @@ async function renderHistory(root, admin) {
     state.historyView = {
       page: 1,
       limit: 20,
-      from: firstOfMonthISO(),
+      from: daysAgoISO(89),
       to: isoToday(),
       user: '',
       admin,
@@ -1402,7 +1621,7 @@ async function renderHistory(root, admin) {
   const count = $('#h-count');
 
   const readFilters = () => {
-    v.from = $('#h-from').value || firstOfMonthISO();
+    v.from = $('#h-from').value || daysAgoISO(89);
     v.to = $('#h-to').value || isoToday();
     v.limit = Number($('#h-limit').value) || 20;
     if (admin) v.user = ($('#h-user').value || '').trim();
@@ -1456,7 +1675,7 @@ async function renderHistory(root, admin) {
   $('#h-reset').addEventListener('click', () => {
     v.page = 1;
     v.limit = 20;
-    v.from = firstOfMonthISO();
+    v.from = daysAgoISO(89);
     v.to = isoToday();
     v.user = '';
     $('#h-from').value = v.from;
@@ -1493,13 +1712,222 @@ async function renderHistory(root, admin) {
 }
 
 /* ============================================================
+   STATS — ADMIN: tổng hợp toàn công ty, đọc trực tiếp MySQL
+   GET /api/admin/stats?from=...&to=...
+   ============================================================ */
+let adminStatsRange = 'all';
+const ADMIN_STATS_RANGES = [
+  { key: 'all', label: 'Toàn bộ', days: 0 },
+  { key: '7', label: '7 ngày', days: 7 },
+  { key: '30', label: '30 ngày', days: 30 },
+  { key: '90', label: '90 ngày', days: 90 },
+];
+
+function adminStatsQuery() {
+  const range = ADMIN_STATS_RANGES.find(r => r.key === adminStatsRange) || ADMIN_STATS_RANGES[0];
+  if (!range.days) return '';
+  const base = serverNow();
+  const from = isoOf(new Date(base.getFullYear(), base.getMonth(), base.getDate() - (range.days - 1)));
+  return `?from=${from}&to=${isoToday()}`;
+}
+
+function miniStat(label, value, foot) {
+  return `<div class="mini-stat">
+    <span>${esc(label)}</span>
+    <strong>${esc(String(value))}</strong>
+    <small>${esc(foot)}</small>
+  </div>`;
+}
+
+function rowsDaily(rows) {
+  const map = new Map();
+  rows.forEach(r => {
+    if (!r.date || !r.checkIn) return;
+    const cur = map.get(r.date) || { date: r.date, records: 0, totalMinutes: 0 };
+    cur.records++;
+    if (r.checkOut) cur.totalMinutes += workedMinutes(r.checkIn, r.checkOut);
+    map.set(r.date, cur);
+  });
+  return [...map.values()].sort((a, b) => a.date.localeCompare(b.date));
+}
+
+function dailyChart(daily) {
+  if (!daily.length) {
+    return emptyState('Chưa có dữ liệu', 'Chưa có bản ghi chấm công nào trong khoảng thời gian này.', 'chart');
+  }
+  const max = Math.max(60, ...daily.map(d => d.totalMinutes));
+  return `<div class="chart chart-lg">
+    ${daily.map(d => {
+      const pct = d.totalMinutes ? Math.max(3, Math.round(d.totalMinutes / max * 100)) : 0;
+      const [, m, day] = d.date.split('-');
+      return `<div class="bar-col" title="${esc(d.date)} · ${esc(fmtHours(d.totalMinutes))} · ${d.records} bản ghi">
+        <span class="bar-value">${d.totalMinutes ? esc(fmtHours(d.totalMinutes)) : ''}</span>
+        <div class="bar-track"><div class="bar" style="height:${pct}%${d.totalMinutes ? '' : ';min-height:0;opacity:0'}"></div></div>
+        <span class="bar-label">${esc(day)}/${esc(m)}<br>${d.records} lượt</span>
+      </div>`;
+    }).join('')}
+  </div>`;
+}
+
+function adminEmployeeTable(employees) {
+  if (!employees.length) return emptyState('Chưa có tài khoản', 'Chưa có nhân viên nào trong hệ thống.', 'users');
+  return `<div class="table-wrap"><table class="data">
+    <thead><tr>
+      <th>Nhân viên</th><th>Phòng ban</th><th>Ngày có mặt</th><th>Hoàn thành</th>
+      <th>Đi muộn</th><th>Tổng giờ</th><th>Tỷ lệ</th><th>Gần nhất</th><th>Hôm nay</th>
+    </tr></thead>
+    <tbody>${employees.map(e => {
+      const rate = e.days ? Math.round(e.completed / e.days * 100) : 0;
+      const t = e.todayStatus || 'NOT_CHECKED_IN';
+      const todayBadge = t === 'WORKING' ? '<span class="badge warning">Đang làm</span>'
+        : t === 'COMPLETED' ? '<span class="badge success">Đủ giờ</span>'
+        : '<span class="badge neutral">Chưa chấm</span>';
+      return `<tr>
+        <td>${userCell(e)}</td>
+        <td><div>${esc(e.department)}</div><div style="margin-top:4px">${roleBadge(e.role)}</div></td>
+        <td class="strong">${e.days}</td>
+        <td>${e.completed}</td>
+        <td>${e.late ? `<span class="badge warning">${e.late}</span>` : '<span class="muted">0</span>'}</td>
+        <td class="nowrap strong">${esc(fmtHours(e.totalMinutes))}</td>
+        <td><div class="rate"><span style="width:${rate}%"></span></div><small class="muted">${rate}%</small></td>
+        <td class="nowrap">${e.lastDate ? esc(fmtDate(e.lastDate)) : '—'}</td>
+        <td>${todayBadge}</td>
+      </tr>`;
+    }).join('')}</tbody>
+  </table></div>`;
+}
+
+function departmentCards(departments) {
+  if (!departments.length) {
+    return emptyState('Chưa có dữ liệu phòng ban', 'Chưa có bản ghi chấm công để tổng hợp.', 'building');
+  }
+  return `<div class="dept-grid">${departments.map(d => `
+    <div class="dept-card">
+      <div class="dept-head">${icon('building')}<strong>${esc(d.department)}</strong></div>
+      <div class="dept-stats">
+        <div><span>Nhân sự</span><b>${d.employees}</b></div>
+        <div><span>Bản ghi</span><b>${d.records}</b></div>
+        <div><span>Đi muộn</span><b>${d.late}</b></div>
+        <div><span>Tổng giờ</span><b>${esc(fmtHours(d.totalMinutes))}</b></div>
+      </div>
+    </div>`).join('')}</div>`;
+}
+
+async function renderAdminStats(root) {
+  const data = await api('/api/admin/stats' + adminStatsQuery());
+  const t = data.totals || {};
+  const employees = data.employees || [];
+  const departments = data.departments || [];
+  const daily = data.daily || [];
+  const completionRate = t.records ? Math.round(t.completed / t.records * 100) : 0;
+  const period = data.dataFrom
+    ? `${fmtDate(data.dataFrom)} → ${fmtDate(data.dataTo)}`
+    : 'Chưa có bản ghi';
+
+  root.innerHTML = `
+    <section class="card card-pad stats-toolbar">
+      <div>
+        <div class="card-title-row">${icon('chart')}<span class="card-title">Thống kê chấm công toàn công ty</span></div>
+        <div class="card-sub">Nguồn dữ liệu: <b>MySQL</b> · ${esc(data.tables || 'chamcong, users')} · ${esc(period)}</div>
+      </div>
+      <div class="range-chips">
+        ${ADMIN_STATS_RANGES.map(r => `<button type="button" class="chip-btn ${r.key === adminStatsRange ? 'active' : ''}" data-stats-range="${r.key}">${esc(r.label)}</button>`).join('')}
+      </div>
+    </section>
+
+    <div class="stat-grid" style="margin-top:18px">
+      <div class="stat-card blue">
+        <div class="stat-top"><span class="stat-ic">${icon('users')}</span><span class="stat-label">Nhân viên</span></div>
+        <div class="stat-value">${t.employees ?? 0}</div>
+        <div class="stat-foot">${t.accounts ?? 0} tài khoản · ${t.online ?? 0} online</div>
+      </div>
+      <div class="stat-card teal">
+        <div class="stat-top"><span class="stat-ic">${icon('history')}</span><span class="stat-label">Bản ghi chấm công</span></div>
+        <div class="stat-value">${t.records ?? 0}</div>
+        <div class="stat-foot">${t.days ?? 0} ngày có dữ liệu</div>
+      </div>
+      <div class="stat-card green">
+        <div class="stat-top"><span class="stat-ic">${icon('check-circle')}</span><span class="stat-label">Hoàn thành</span></div>
+        <div class="stat-value">${t.completed ?? 0}</div>
+        <div class="stat-foot">${completionRate}% có đủ giờ vào/ra</div>
+      </div>
+      <div class="stat-card orange">
+        <div class="stat-top"><span class="stat-ic">${icon('timer')}</span><span class="stat-label">Tổng giờ làm</span></div>
+        <div class="stat-value">${esc(fmtHours(t.totalMinutes || 0))}</div>
+        <div class="stat-foot">TB ${esc(fmtDuration(t.avgMinutes || 0))}/bản ghi</div>
+      </div>
+    </div>
+
+    <div class="mini-stats">
+      ${miniStat('Đi làm hôm nay', `${t.presentToday ?? 0}/${t.employees ?? 0}`, `${t.attendanceRate ?? 0}% có mặt`)}
+      ${miniStat('Đang làm', t.workingToday ?? 0, 'chưa check-out')}
+      ${miniStat('Đi muộn hôm nay', t.lateToday ?? 0, `tổng ${t.late ?? 0} lượt trong kỳ`)}
+      ${miniStat('Đơn chờ duyệt', t.pendingLeaves ?? 0, 'nghỉ phép')}
+    </div>
+
+    <div class="dash-grid" style="margin-top:20px">
+      <section class="card card-pad">
+        <div class="card-head">
+          <div>
+            <div class="card-title-row">${icon('chart')}<span class="card-title">Giờ làm theo ngày</span></div>
+            <div class="card-sub">Tổng hợp từ bảng chamcong</div>
+          </div>
+          <span class="badge success">${esc(fmtHours(t.totalMinutes || 0))} tổng</span>
+        </div>
+        ${dailyChart(daily)}
+      </section>
+      <section class="card card-pad">
+        <div class="card-head">
+          <div>
+            <div class="card-title-row">${icon('building')}<span class="card-title">Theo phòng ban</span></div>
+            <div class="card-sub">${departments.length} phòng ban</div>
+          </div>
+        </div>
+        ${departmentCards(departments)}
+      </section>
+    </div>
+
+    <section class="card card-pad" style="margin-top:20px">
+      <div class="card-head">
+        <div>
+          <div class="card-title-row">${icon('users')}<span class="card-title">Chi tiết theo nhân viên</span></div>
+          <div class="card-sub">Số liệu đọc trực tiếp từ MySQL · ${esc(period)}</div>
+        </div>
+        <span class="badge info">${employees.length} tài khoản</span>
+      </div>
+      ${adminEmployeeTable(employees)}
+    </section>`;
+
+  $$('[data-stats-range]', root).forEach(btn => btn.addEventListener('click', () => {
+    adminStatsRange = btn.dataset.statsRange;
+    renderRoute();
+  }));
+}
+
+/* ============================================================
    STATS
    ============================================================ */
-async function renderStats(root) {
-  const today = isoToday();
-  const from = isoOf(new Date(serverNow().getFullYear(), serverNow().getMonth(), serverNow().getDate() - 29));
+let userStatsRange = 'all';
 
-  const data = await api(`/api/history?page=1&limit=100&from=${from}&to=${today}&user=${encodeURIComponent(state.user.username)}`);
+function userStatsQuery() {
+  const range = ADMIN_STATS_RANGES.find(r => r.key === userStatsRange) || ADMIN_STATS_RANGES[0];
+  if (!range.days) return '';
+  const base = serverNow();
+  const from = isoOf(new Date(base.getFullYear(), base.getMonth(), base.getDate() - (range.days - 1)));
+  return `&from=${from}&to=${isoToday()}`;
+}
+
+function rangeChips(selected, attr) {
+  return ADMIN_STATS_RANGES.map(r =>
+    `<button type="button" class="chip-btn ${r.key === selected ? 'active' : ''}" ${attr}="${r.key}">${esc(r.label)}</button>`
+  ).join('');
+}
+
+async function renderStats(root) {
+  if (state.user?.role === 'ADMIN') return renderAdminStats(root);
+
+  const today = isoToday();
+  const data = await api(`/api/history?page=1&limit=100&user=${encodeURIComponent(state.user.username)}${userStatsQuery()}`);
   const rows = data.data || [];
 
   const completedRows = rows.filter(r => r.checkOut);
@@ -1513,12 +1941,25 @@ async function renderStats(root) {
     .map(r => ({ date: r.date, mins: workedMinutes(r.checkIn, r.checkOut) }))
     .sort((a, b) => b.mins - a.mins)[0];
 
+  const dates = rows.map(r => r.date).filter(Boolean).sort();
+  const period = dates.length
+    ? `${fmtDate(dates[0])} → ${fmtDate(dates[dates.length - 1])}`
+    : 'Chưa có bản ghi';
+
   root.innerHTML = `
-    <div class="stats-grid">
+    <section class="card card-pad stats-toolbar">
+      <div>
+        <div class="card-title-row">${icon('chart')}<span class="card-title">Thống kê chấm công của bạn</span></div>
+        <div class="card-sub">Nguồn dữ liệu: <b>MySQL</b> · bảng chamcong · ${esc(period)}</div>
+      </div>
+      <div class="range-chips">${rangeChips(userStatsRange, 'data-user-stats-range')}</div>
+    </section>
+
+    <div class="stats-grid" style="margin-top:18px">
       <div class="stat-card blue">
         <div class="stat-top"><span class="stat-ic">${icon('calendar')}</span><span class="stat-label">Ngày có dữ liệu</span></div>
         <div class="stat-value">${rows.length}</div>
-        <div class="stat-foot">30 ngày gần nhất</div>
+        <div class="stat-foot">${esc(period)}</div>
       </div>
       <div class="stat-card green">
         <div class="stat-top"><span class="stat-ic">${icon('check-circle')}</span><span class="stat-label">Ngày hoàn thành</span></div>
@@ -1541,12 +1982,12 @@ async function renderStats(root) {
       <section class="card card-pad">
         <div class="card-head">
           <div>
-            <div class="card-title-row">${icon('chart')}<span class="card-title">Thời gian làm việc 7 ngày</span></div>
-            <div class="card-sub">So sánh số giờ theo từng ngày</div>
+            <div class="card-title-row">${icon('chart')}<span class="card-title">Giờ làm theo ngày</span></div>
+            <div class="card-sub">Tổng hợp từ bảng chamcong</div>
           </div>
           <span class="badge success">${esc(fmtHours(totalMins))} tổng</span>
         </div>
-        ${weekChart(rows, 7, true)}
+        ${dailyChart(rowsDaily(rows))}
       </section>
 
       <div class="stack">
@@ -1564,7 +2005,7 @@ async function renderStats(root) {
           <div class="card-head">
             <div>
               <div class="card-title-row">${icon('sparkles')}<span class="card-title">Điểm nổi bật</span></div>
-              <div class="card-sub">30 ngày gần nhất</div>
+              <div class="card-sub">${esc(period)}</div>
             </div>
           </div>
           <div class="metric-list">
@@ -1576,6 +2017,11 @@ async function renderStats(root) {
         </section>
       </div>
     </div>`;
+
+  $$('[data-user-stats-range]', root).forEach(btn => btn.addEventListener('click', () => {
+    userStatsRange = btn.dataset.userStatsRange;
+    renderRoute();
+  }));
 }
 
 /* ============================================================
@@ -2165,6 +2611,7 @@ async function renderAdminUsers(root) {
         <div class="field"><label>Vai trò</label><div class="input-wrap">
           <select id="eu-role">
             <option value="USER" ${u.role === 'USER' ? 'selected' : ''}>Nhân viên</option>
+            <option value="EMPLOYEE" ${u.role === 'EMPLOYEE' ? 'selected' : ''}>Nhân viên (mới)</option>
             <option value="ADMIN" ${u.role === 'ADMIN' ? 'selected' : ''}>Quản trị viên</option>
           </select>
         </div></div>`,
@@ -2213,6 +2660,7 @@ function bindGlobalEvents() {
     const errBox = $('#login-error');
     const btn = $('#login-submit');
     errBox.textContent = '';
+    errBox.classList.remove('is-success');
 
     if (!username || !password) {
       errBox.textContent = 'Nhập đầy đủ tài khoản và mật khẩu.';
@@ -2239,11 +2687,72 @@ function bindGlobalEvents() {
     $('#toggle-password').innerHTML = icon(isPassword ? 'eye-off' : 'eye');
   });
 
+  // Tab Đăng nhập / Đăng ký
+  $$('[data-auth-tab]').forEach(btn => {
+    btn.addEventListener('click', () => switchAuthTab(btn.dataset.authTab));
+  });
+
+  // Đăng ký tài khoản — POST /api/register (JSON qua HTTP/1.1)
+  $('#register-form')?.addEventListener('submit', async e => {
+    e.preventDefault();
+    const username = $('#register-username').value.trim();
+    const fullName = $('#register-fullname').value.trim();
+    const email = $('#register-email').value.trim();
+    const password = $('#register-password').value;
+    const confirm = $('#register-confirm').value;
+    const errBox = $('#register-error');
+    const btn = $('#register-submit');
+    errBox.textContent = '';
+    errBox.classList.remove('is-success');
+
+    if (!/^[A-Za-z0-9_.-]{3,32}$/.test(username)) {
+      errBox.textContent = 'Tên đăng nhập phải 3-32 ký tự: chữ, số, dấu chấm, gạch dưới hoặc gạch ngang.';
+      return;
+    }
+    if (!fullName) {
+      errBox.textContent = 'Vui lòng nhập họ và tên.';
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
+      errBox.textContent = 'Email không đúng định dạng.';
+      return;
+    }
+    if (password.length < 6) {
+      errBox.textContent = 'Mật khẩu phải có ít nhất 6 ký tự.';
+      return;
+    }
+    if (password !== confirm) {
+      errBox.textContent = 'Mật khẩu xác nhận không khớp.';
+      return;
+    }
+
+    btn.disabled = true;
+    btn.innerHTML = '<span>Đang tạo tài khoản…</span>';
+    try {
+      const data = await api('/api/register', {
+        method: 'POST',
+        body: { username, password, fullName, email },
+      });
+      $('#register-form').reset();
+      $('#login-username').value = username;
+      $('#login-password').value = '';
+      showLogin(data?.message || 'Đăng ký thành công. Vui lòng đăng nhập.', true);
+      toast('Đăng ký thành công', `Tài khoản @${username} đã được tạo trong MySQL.`, 'success');
+    } catch (err) {
+      errBox.textContent = err.message || 'Đăng ký thất bại.';
+    } finally {
+      btn.disabled = false;
+      btn.innerHTML = '<span>Tạo tài khoản</span><svg class="icon"><use href="#i-arrow-right"/></svg>';
+    }
+  });
+
   $$('[data-demo-user]').forEach(btn => {
     btn.addEventListener('click', () => {
       $('#login-username').value = btn.dataset.demoUser;
       $('#login-password').value = btn.dataset.demoPass;
-      $('#login-error').textContent = '';
+      const e = $('#login-error');
+      e.textContent = '';
+      e.classList.remove('is-success');
       $('#login-submit').focus();
     });
   });

@@ -10,6 +10,10 @@ import java.nio.charset.StandardCharsets;
 
 public class Router {
 
+    /** Các method server biết và xử lý. Method lạ (TRACE, CONNECT, ...) -> 501. */
+    private static final java.util.Set<String> SUPPORTED_METHODS = java.util.Set.of(
+        "GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS");
+
     private final AuthController auth = new AuthController();
     private final ChamCongController chamCong = new ChamCongController();
     private final AdminController admin = new AdminController();
@@ -24,6 +28,15 @@ public class Router {
     public HttpResponseBuilder handle(HttpRequestParser req) {
         String path = req.getPath();
         String method = req.getMethod();
+
+        // RFC 2616 §10.5.2: method không được server biết/hỗ trợ -> 501 Not Implemented.
+        // Method hợp lệ nhưng không dùng cho route cụ thể -> 405 (methodNotAllowed).
+        if (!SUPPORTED_METHODS.contains(method)) {
+            return new HttpResponseBuilder()
+                .status(501)
+                .header("Allow", "GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS")
+                .json("{\"error\":\"Method chua duoc ho tro: " + JsonUtil.escape(method) + "\"}");
+        }
 
         // RFC 7231: HEAD được xử lý như GET, nhưng ClientHandler sẽ không gửi body
         if ("HEAD".equals(method)) method = "GET";
@@ -41,6 +54,7 @@ public class Router {
             User current = SessionManager.getUser(req.getBearerToken());
             if (current == null) {
                 return new HttpResponseBuilder().status(401)
+                    .header("WWW-Authenticate", "Bearer")
                     .json("{\"error\":\"Chua dang nhap hoac token khong hop le\"}");
             }
             if (!"ADMIN".equalsIgnoreCase(current.getRole())) {
@@ -268,6 +282,10 @@ public class Router {
                 case "/api/admin/dashboard/stats":
                     if (!"GET".equals(method)) return methodNotAllowed("GET");
                     return dashboardCtrl.stats(req);
+
+                case "/api/admin/stats":
+                    if (!"GET".equals(method)) return methodNotAllowed("GET");
+                    return dashboardCtrl.adminStats(req);
 
                 case "/api/admin/clients":
                 case "/api/admin/monitor":
